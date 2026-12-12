@@ -1,0 +1,66 @@
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NookProvider, useNook } from '../data/NookProvider';
+import { FONT_MAP, ThemeProvider, useTheme } from '../theme/ThemeProvider';
+import { Button, Message, Screen } from '../ui/kit';
+import { HomeSetup } from '../screens/HomeSetup';
+import { SignIn } from '../screens/SignIn';
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(FONT_MAP);
+  return (
+    <SafeAreaProvider>
+      <NookProvider>
+        <ThemeProvider>
+          {fontsLoaded || fontError ? <Gate /> : <Loading />}
+        </ThemeProvider>
+      </NookProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Loading() {
+  const { theme } = useTheme();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg }}>
+      <ActivityIndicator color={theme.colors.primary} />
+    </View>
+  );
+}
+
+function Gate() {
+  const { status, error, refresh } = useNook();
+  const { theme } = useTheme();
+  const bar = <StatusBar style={theme.dark ? 'light' : 'dark'} />;
+
+  if (status === 'loading') return <Loading />;
+  if (status === 'signedOut') return <>{bar}<SignIn /></>;
+  if (status === 'noHomes') return <>{bar}<HomeSetup /></>;
+  if (status === 'error') {
+    return (
+      <Screen>
+        {bar}
+        <Message
+          title="nook couldn't load"
+          body={error ?? 'Something went wrong.'}
+          action={<Button label="Try again" onPress={refresh} style={{ alignSelf: 'stretch', marginTop: 12 }} />}
+        />
+      </Screen>
+    );
+  }
+  return (
+    <>
+      {bar}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="add-chore" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="homes" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="appearance" />
+      </Stack>
+    </>
+  );
+}

@@ -1,0 +1,155 @@
+import { Link } from 'expo-router';
+import { useMemo } from 'react';
+import { View } from 'react-native';
+import { homeProgress, stockRows, todaysChores } from '../../data/derive';
+import { useNook } from '../../data/NookProvider';
+import { formatShortDay, today } from '../../lib/dates';
+import { useTheme } from '../../theme/ThemeProvider';
+import { ChoreLine } from '../../ui/ChoreLine';
+import { FoodFace, foodColor, Mascot } from '../../ui/art';
+import { Card, Chip, Divider, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { Avatar, HomeSwitcherPill, StreakBadge, urgencyTone } from '../../ui/parts';
+
+function greeting(hour: number) {
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function TodayScreen() {
+  const { snapshot, me, act } = useNook();
+  const { theme, fun } = useTheme();
+  const c = theme.colors;
+  const todayDate = today();
+
+  const rows = useMemo(() => (snapshot ? stockRows(snapshot, todayDate) : []), [snapshot, todayDate]);
+  const chores = useMemo(() => (snapshot && me ? todaysChores(snapshot, me, todayDate) : []), [snapshot, me, todayDate]);
+  const progress = useMemo(() => (snapshot && me ? homeProgress(snapshot, me, todayDate) : null), [snapshot, me, todayDate]);
+  if (!snapshot || !me || !progress) return null;
+
+  const rescue = rows.filter((r) => r.bucket === 'expired' || r.bucket === 'soon');
+  const soonest = rescue.slice(0, 3);
+  const memberName = (id: string | null) =>
+    id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Anyone';
+
+  return (
+    <Screen>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <HomeSwitcherPill />
+        {fun ? (
+          <StreakBadge days={progress.streak} />
+        ) : (
+          <View style={{ flexDirection: 'row' }} accessible accessibilityLabel={`${snapshot.members.length} members`}>
+            {snapshot.members.slice(0, 4).map((m, i) => (
+              <View key={m.userId} style={{ marginLeft: i ? -8 : 0, borderRadius: 16, borderWidth: 2, borderColor: c.bg }}>
+                <Avatar name={m.userId === me ? 'You' : m.displayName} index={i} size={28} />
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {fun ? (
+        <Card innerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, backgroundColor: c.soft }}>
+          <Mascot size={76} label="Nooky, the nook mascot" />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Txt variant="head" size={22} accessibilityRole="header">
+              {rescue.length === 0 ? 'All fresh in here!' : rescue.length === 1 ? '1 thing needs rescuing!' : `${rescue.length} things need rescuing!`}
+            </Txt>
+            <Txt size={14} color={c.muted}>
+              {rescue.length === 0
+                ? 'Nothing to use up this week. Nice work.'
+                : progress.streak > 0
+                  ? `Use them up to keep your ${progress.streak}-day streak going.`
+                  : 'Use one up or tick off a chore to start a streak.'}
+            </Txt>
+          </View>
+        </Card>
+      ) : (
+        <View style={{ gap: 4 }}>
+          <Txt variant="head" size={32} accessibilityRole="header">{greeting(new Date().getHours())}</Txt>
+          <Txt size={15} color={c.muted}>
+            {formatShortDay(todayDate)} · {rescue.length === 0 ? 'nothing to use up this week' : `${rescue.length} to use up this week`}
+          </Txt>
+        </View>
+      )}
+
+      <View style={{ gap: 10 }}>
+        <SectionTitle
+          right={
+            <Link href="/stock" style={{ paddingVertical: 4 }}>
+              <Txt variant="heavy" size={14} color={c.link}>See all</Txt>
+            </Link>
+          }
+        >
+          {fun ? 'Rescue mission' : 'Use soon'}
+        </SectionTitle>
+        {soonest.length === 0 ? (
+          <Card innerStyle={{ padding: 16 }}>
+            <Txt size={14} color={c.muted}>Nothing is close to its date. Add things from the Stock tab.</Txt>
+          </Card>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {soonest.map((r) => (
+              <Card key={r.item.id} style={{ flex: 1 }} innerStyle={{ padding: 12, gap: 6, alignItems: fun ? 'center' : 'flex-start', minHeight: 120 }}>
+                {fun ? <FoodFace urgency={r.urgency} color={foodColor(r.item.name)} size={42} /> : <Chip label={r.label} tone={urgencyTone(r)} />}
+                <Txt variant="heavy" size={14} numberOfLines={2} style={{ textAlign: fun ? 'center' : 'left' }}>{r.item.name}</Txt>
+                {fun ? <Chip label={r.label} tone={urgencyTone(r)} /> : <Txt size={13} color={c.muted}>{r.location?.name ?? ''}</Txt>}
+              </Card>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {fun && progress.savedPercent !== null ? (
+        <Card innerStyle={{ padding: 14, gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Txt variant="head" size={17}>Saved from the bin</Txt>
+            <Txt variant="heavy" size={14} color={c.link}>{progress.savedPercent}%</Txt>
+          </View>
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={`${progress.savedPercent}% of food used this month`}
+            style={{ height: 12, borderRadius: 6, backgroundColor: c.track, overflow: 'hidden' }}
+          >
+            <View style={{ width: `${progress.savedPercent}%`, height: '100%', borderRadius: 6, backgroundColor: c.primary }} />
+          </View>
+          <Txt size={13} color={c.muted}>{progress.used} rescued · {progress.binned} binned this month</Txt>
+        </Card>
+      ) : null}
+
+      <View style={{ gap: 10 }}>
+        <SectionTitle
+          right={
+            fun ? (
+              <Txt variant="bold" size={13} color={c.muted}>
+                {progress.leaderboard.slice(0, 3).map((p) => `${p.name} ${p.points}`).join(' · ')}
+              </Txt>
+            ) : undefined
+          }
+        >
+          {fun ? 'Chores' : 'Chores today'}
+        </SectionTitle>
+        <Card>
+          {chores.length === 0 ? (
+            <Row><Txt size={14} color={c.muted}>No chores due today.</Txt></Row>
+          ) : (
+            chores.map((ch, i) => (
+              <View key={ch.chore.id}>
+                {i > 0 ? <Divider /> : null}
+                <ChoreLine
+                  row={ch}
+                  who={memberName(ch.chore.assigneeId)}
+                  onToggle={() =>
+                    act((b) => (ch.done ? (ch.myCompletionId ? b.uncompleteChore(ch.myCompletionId) : Promise.resolve()) : b.completeChore(ch.chore.id)))
+                  }
+                />
+              </View>
+            ))
+          )}
+        </Card>
+      </View>
+    </Screen>
+  );
+}

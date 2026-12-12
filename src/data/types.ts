@@ -1,0 +1,101 @@
+import type { DateOnly } from '../lib/dates';
+import type { ThemeKey } from '../theme/tokens';
+
+export type Role = 'owner' | 'member';
+
+export type Profile = {
+  id: string;
+  displayName: string;
+  theme: ThemeKey;
+  /** null = follow the theme's default. */
+  funExtras: boolean | null;
+};
+
+export type HomeSummary = {
+  id: string;
+  name: string;
+  myRole: Role;
+  memberNames: string[];
+};
+
+export type Member = {
+  userId: string;
+  displayName: string;
+  role: Role;
+  notifyExpiry: boolean;
+  notifyChores: boolean;
+  notifyUpkeep: boolean;
+};
+
+export type LocationKind = 'fridge' | 'freezer' | 'pantry' | 'bathroom' | 'other';
+
+export type Location = {
+  id: string;
+  name: string;
+  kind: LocationKind;
+};
+
+export type ItemStatus = 'active' | 'used' | 'binned';
+
+export type Item = {
+  id: string;
+  homeId: string;
+  locationId: string | null;
+  name: string;
+  expiryDate: DateOnly | null;
+  openedOn: DateOnly | null;
+  daysGoodAfterOpening: number | null;
+  visibility: 'shared' | 'private';
+  ownerId: string | null;
+  status: ItemStatus;
+  finishedOn: DateOnly | null;
+  finishedBy: string | null;
+};
+
+export type Chore = {
+  id: string;
+  homeId: string;
+  title: string;
+  assigneeId: string | null;
+  points: number;
+  repeatEveryDays: number | null;
+  /** null = a one-off chore that's done. */
+  nextDue: DateOnly | null;
+};
+
+export type ChoreCompletion = {
+  id: string;
+  choreId: string;
+  userId: string;
+  points: number;
+  completedOn: DateOnly;
+};
+
+/** Everything the screens need about one home. */
+export type HomeSnapshot = {
+  members: Member[];
+  locations: Location[];
+  /** Active items, plus items finished this month (for the saved-from-the-bin meter). */
+  items: Item[];
+  chores: Chore[];
+  /** Completions since the start of last month. */
+  completions: ChoreCompletion[];
+};
+
+export type NewItem = {
+  name: string;
+  locationId: string | null;
+  expiryDate: DateOnly | null;
+  openedOn: DateOnly | null;
+  daysGoodAfterOpening: number | null;
+  private: boolean;
+};
+
+export type NewChore = {
+  title: string;
+  assigneeId: string | null;
+  points: number;
+  repeatEveryDays: number | null;
+};
+
+export type ReminderSettings = Partial<Pick<Member, 'notifyExpiry' | 'notifyChores' | 'notifyUpkeep'>>;

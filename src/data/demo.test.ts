@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DemoBackend } from './demo';
+import { homeProgress, stockRows, todaysChores } from './derive';
+import { today } from '../lib/dates';
+
+// vi.mock is hoisted above the imports.
+vi.mock('@react-native-async-storage/async-storage', () => {
+  const store = new Map<string, string>();
+  return {
+    default: {
+      getItem: async (k: string) => store.get(k) ?? null,
+      setItem: async (k: string, v: string) => void store.set(k, v),
+      clear: async () => store.clear(),
+    },
+  };
+});
+
+let demo: DemoBackend;
+
+beforeEach(async () => {
+  demo = new DemoBackend();
+  await demo.reset();
+});
+
+describe('demo backend', () => {
+  it('starts signed in with two homes', async () => {
+    expect(await demo.currentUserId()).toBe('u-you');
+    const homes = await demo.listHomes();
+    expect(homes.map((h) => h.name)).toEqual(['Family home', 'Home with Alvin']);
+    expect(homes[0].memberNames).toEqual(['You', 'Mum', 'Dad']);
+  });
+
+  it("hides other people's private items", async () => {
+    const snap = await demo.loadHome('h-family');
+    const names = snap.items.map((i) => i.name);
+    expect(names).toContain('Eye drops');
+    expect(names).not.toContain("Mum's hand cream");
+  });
+
+  it('adds a private item that only you own', async () => {
+    await demo.addItem('h-family', {
+      name: 'Vitamins', locationId: 'h-family-bathroom', expiryDate: null,
+      openedOn: today(), daysGoodAfterOpening: 90, private: true,
+    });
+    const item = (await demo.loadHome('h-family')).items.find((i) => i.name === 'Vitamins');
+    expect(item?.visibility).toBe('private');
+    expect(item?.ownerId).toBe('u-you');
+  });
+
+  it('moves a used item out of Stock and into the saved count', async () => {
+    const before = await demo.loadHome('h-family');
+    const spinach = before.items.find((i) => i.name === 'Baby spinach')!;
+    await demo.finishItem(spinach.id, 'used');
+    const after = await demo.loadHome('h-family');
+    expect(stockRows(after).some((r) => r.item.id === spinach.id)).toBe(false);
+    expect(homeProgress(after, 'u-you').used).toBe(homeProgress(before, 'u-you').used + 1);
+  });
+
+  it('completes and undoes a chore, with points', async () => {
+    const before = homeProgress(await demo.loadHome('h-family'), 'u-you').myPoints;
+    await demo.completeChore('c-plants');
+    let snap = await demo.loadHome('h-family');
+    const row = todaysChores(snap, 'u-you').find((c) => c.chore.id === 'c-plants')!;
+    expect(row.done).toBe(true);
+    expect(homeProgress(snap, 'u-you').myPoints).toBe(before + 10);
+    await demo.uncompleteChore(row.myCompletionId!);
+    snap = await demo.loadHome('h-family');
+    expect(todaysChores(snap, 'u-you').find((c) => c.chore.id === 'c-plants')?.done).toBe(false);
+  });
+
+  it('does not let the only owner walk out on the family', async () => {
+    await expect(demo.leaveHome('h-family')).rejects.toThrow('Make someone else an owner');
+  });
+
+  it('creates a home with the usual locations', async () => {
+    const id = await demo.createHome('Holiday flat');
+    const snap = await demo.loadHome(id);
+    expect(snap.locations.map((l) => l.name)).toEqual(['Fridge', 'Freezer', 'Pantry', 'Bathroom']);
+  });
+
+  it('refuses unknown invite codes', async () => {
+    await expect(demo.joinHome('ABCD-EFGH')).rejects.toThrow('wrong or has expired');
+  });
+
+  it('remembers the look you pick', async () => {
+    await demo.updateProfile({ theme: 'sunny', funExtras: false });
+    expect(await demo.getProfile()).toMatchObject({ theme: 'sunny', funExtras: false });
+  });
+});
+
+describe('today helpers on the sample data', () => {
+  it('gives the 5-day streak and a points table', async () => {
+    const progress = homeProgress(await demo.loadHome('h-family'), 'u-you');
+    expect(progress.streak).toBe(5);
+    expect(progress.leaderboard.map((p) => p.name)).toContain('Mum');
+    expect(progress.savedPercent).toBe(88);
+  });
+
+  it('puts expired items first in Stock', async () => {
+    const rows = stockRows(await demo.loadHome('h-family'));
+    expect(rows[0].item.name).toBe('Leftover curry');
+    expect(rows[0].bucket).toBe('expired');
+    expect(rows.find((r) => r.item.name === 'Fresh milk')?.label).toBe('1 day');
+  });
+});

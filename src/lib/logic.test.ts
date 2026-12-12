@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { addDays, daysBetween, parseUserDate } from './dates';
+import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
+import { monthStart, pointsByPerson, savedPercent, streak } from './progress';
+import { resolveFun, THEMES } from '../theme/tokens';
+
+const TODAY = '2026-12-12';
+
+describe('dates', () => {
+  it('adds days across months and years', () => {
+    expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('counts days between dates', () => {
+    expect(daysBetween('2026-12-12', '2026-12-15')).toBe(3);
+    expect(daysBetween('2026-12-12', '2026-12-10')).toBe(-2);
+  });
+  it('reads the date formats people type', () => {
+    expect(parseUserDate('30 Jun 2028')).toBe('2028-06-30');
+    expect(parseUserDate('30 june 28')).toBe('2028-06-30');
+    expect(parseUserDate('3/7/2027')).toBe('2027-07-03');
+    expect(parseUserDate('2027-07-03')).toBe('2027-07-03');
+    expect(parseUserDate('31 Feb 2027')).toBeNull();
+    expect(parseUserDate('soon')).toBeNull();
+  });
+});
+
+describe('use-by date', () => {
+  it('uses the printed date when nothing is opened', () => {
+    const item = { expiryDate: '2028-06-30', openedOn: null, daysGoodAfterOpening: 365 };
+    expect(expiryDate(item)).toBe('2028-06-30');
+    expect(expiryReason(item)).toBe('printed');
+  });
+  it('uses the shelf life after opening when it comes first', () => {
+    const item = { expiryDate: '2028-06-30', openedOn: '2026-06-10', daysGoodAfterOpening: 365 };
+    expect(expiryDate(item)).toBe('2027-06-10');
+    expect(expiryReason(item)).toBe('opened');
+    expect(useBySentence(item)).toContain('10 Jun 2027');
+  });
+  it('keeps the printed date when it comes before the opened shelf life', () => {
+    const item = { expiryDate: '2026-12-14', openedOn: '2026-12-10', daysGoodAfterOpening: 7 };
+    expect(expiryDate(item)).toBe('2026-12-14');
+    expect(expiryReason(item)).toBe('printed');
+  });
+  it('works with only an opened date', () => {
+    const item = { expiryDate: null, openedOn: '2026-11-20', daysGoodAfterOpening: 28 };
+    expect(expiryDate(item)).toBe('2026-12-18');
+    expect(daysLeft(item, TODAY)).toBe(6);
+  });
+  it('has no date when nothing is known', () => {
+    const item = { expiryDate: null, openedOn: '2026-11-20', daysGoodAfterOpening: null };
+    expect(expiryDate(item)).toBeNull();
+    expect(bucket(daysLeft(item, TODAY))).toBe('undated');
+  });
+});
+
+describe('urgency, buckets and labels', () => {
+  it('sorts items into the Stock groups', () => {
+    expect(bucket(-1)).toBe('expired');
+    expect(bucket(0)).toBe('soon');
+    expect(bucket(7)).toBe('soon');
+    expect(bucket(8)).toBe('later');
+  });
+  it('picks the face and chip colour', () => {
+    expect(urgency(-3)).toBe('hot');
+    expect(urgency(0)).toBe('hot');
+    expect(urgency(1)).toBe('warm');
+    expect(urgency(30)).toBe('ok');
+    expect(urgency(null)).toBe('none');
+  });
+  it('writes short chip labels', () => {
+    expect(daysLabel(-1, '2026-12-11')).toBe('1 day ago');
+    expect(daysLabel(0, TODAY)).toBe('Today');
+    expect(daysLabel(1, '2026-12-13')).toBe('1 day');
+    expect(daysLabel(6, '2026-12-18')).toBe('6 days');
+    expect(daysLabel(14, '2026-12-26')).toBe('2 wks');
+    expect(daysLabel(150, '2027-05-11')).toBe('5 mths');
+    expect(daysLabel(320, '2027-10-28')).toBe('Oct 2027');
+  });
+});
+
+describe('progress', () => {
+  it('counts a streak up to today', () => {
+    expect(streak(['2026-12-12', '2026-12-11', '2026-12-10', '2026-12-08'], TODAY)).toBe(3);
+  });
+  it("keeps yesterday's streak alive before anything is done today", () => {
+    expect(streak(['2026-12-11', '2026-12-10'], TODAY)).toBe(2);
+  });
+  it('is zero after a missed day', () => {
+    expect(streak(['2026-12-10'], TODAY)).toBe(0);
+  });
+  it('works out the saved-from-the-bin share', () => {
+    expect(savedPercent(14, 2)).toBe(88);
+    expect(savedPercent(0, 0)).toBeNull();
+  });
+  it('adds up chore points for this month only', () => {
+    const totals = pointsByPerson(
+      [
+        { userId: 'mum', points: 10, completedOn: '2026-12-02' },
+        { userId: 'mum', points: 15, completedOn: '2026-12-11' },
+        { userId: 'dad', points: 10, completedOn: '2026-11-30' },
+      ],
+      monthStart(TODAY),
+    );
+    expect(totals.get('mum')).toBe(25);
+    expect(totals.get('dad')).toBeUndefined();
+  });
+});
+
+describe('themes', () => {
+  it('turns fun extras off by default only for the minimal theme', () => {
+    expect(resolveFun(THEMES.minimal, null)).toBe(false);
+    expect(resolveFun(THEMES.sunny, null)).toBe(true);
+    expect(resolveFun(THEMES.soda, undefined)).toBe(true);
+  });
+  it("lets a person's own choice win", () => {
+    expect(resolveFun(THEMES.minimal, true)).toBe(true);
+    expect(resolveFun(THEMES.sunny, false)).toBe(false);
+  });
+});
