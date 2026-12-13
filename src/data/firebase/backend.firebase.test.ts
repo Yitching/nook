@@ -1,0 +1,156 @@
+import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FriendlyError } from '../backend';
+import { homeProgress, stockRows, todaysChores } from '../derive';
+import { FirebaseBackend, normaliseInviteCode } from './backend';
+
+// Runs the real backend against the Auth and Firestore emulators, with the
+// security rules from firebase/firestore.rules. Use `npm run test:firebase`.
+
+const apps: FirebaseApp[] = [];
+const run = Date.now().toString(36);
+
+function person(name: string) {
+  const app = initializeApp({ apiKey: 'test-key', projectId: 'demo-nook', authDomain: 'demo-nook.firebaseapp.com' }, `${name}-${run}`);
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const backend = new FirebaseBackend({ auth, db });
+  const signIn = backend.signIn;
+  if (signIn.kind !== 'password') throw new Error('expected password sign-in');
+  return { backend, auth, db, signIn, email: `${name}-${run}@example.com` };
+}
+
+const alice = person('alice');
+const bob = person('bob');
+let homeId = '';
+
+beforeAll(async () => {
+  await alice.signIn.createAccount('Alice', alice.email, 'correct horse');
+  await bob.signIn.createAccount('Bob', bob.email, 'battery staple');
+});
+
+afterAll(async () => {
+  await Promise.all(apps.map((a) => deleteApp(a)));
+});
+
+describe('Firebase backend', () => {
+  it('signs in with a password and explains wrong ones', async () => {
+    const again = person('alice-again');
+    await expect(again.signIn.signIn(alice.email, 'wrong password')).rejects.toThrow('That email and password don’t match.');
+    await again.signIn.signIn(alice.email, 'correct horse');
+    expect(await again.backend.currentUserId()).toBe(alice.auth.currentUser?.uid);
+  });
+
+  it('creating an account sets up the profile with your name', async () => {
+    const profile = await alice.backend.getProfile();
+    expect(profile).toMatchObject({ displayName: 'Alice', theme: 'minimal', funExtras: null });
+    await expect(alice.signIn.createAccount('Alice', alice.email, 'another one')).rejects.toBeInstanceOf(FriendlyError);
+  });
+
+  it('creates a home with you as the owner and four places', async () => {
+    homeId = await alice.backend.createHome('  Family home ');
+    const homes = await alice.backend.listHomes();
+    expect(homes).toEqual([{ id: homeId, name: 'Family home', myRole: 'owner', memberNames: ['You'] }]);
+    const snap = await alice.backend.loadHome(homeId);
+    expect(snap.locations.map((l) => l.name)).toEqual(['Fridge', 'Freezer', 'Pantry', 'Bathroom']);
+    expect(snap.members).toEqual([expect.objectContaining({ displayName: 'Alice', role: 'owner' })]);
+  });
+
+  it('invites someone, who joins with the code typed loosely', async () => {
+    const code = await alice.backend.createInvite(homeId);
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    const typed = ` ${code.replace('-', '').toLowerCase()} `;
+    expect(normaliseInviteCode(typed)).toBe(code);
+    expect(await bob.backend.joinHome(typed)).toBe(homeId);
+    // Joining twice is harmless.
+    expect(await bob.backend.joinHome(code)).toBe(homeId);
+    const homes = await bob.backend.listHomes();
+    expect(homes[0]).toMatchObject({ name: 'Family home', myRole: 'member', memberNames: ['Alice', 'You'] });
+  });
+
+  it('refuses wrong invite codes', async () => {
+    await expect(bob.backend.joinHome('ZZZZ-ZZZZ')).rejects.toThrow('That invite code is wrong or has expired.');
+    await expect(bob.backend.joinHome('hello')).rejects.toThrow('That invite code is wrong or has expired.');
+  });
+
+  it('keeps private items private', async () => {
+    const fridge = (await alice.backend.loadHome(homeId)).locations[0].id;
+    const base = { locationId: fridge, expiryDate: '2026-12-20' as const, openedOn: null, daysGoodAfterOpening: null };
+    await alice.backend.addItem(homeId, { ...base, name: 'Fresh milk', private: false });
+    await alice.backend.addItem(homeId, { ...base, name: 'Eye drops', private: true });
+
+    const aliceSees = (await alice.backend.loadHome(homeId)).items.map((i) => i.name).sort();
+    const bobSees = (await bob.backend.loadHome(homeId)).items.map((i) => i.name);
+    expect(aliceSees).toEqual(['Eye drops', 'Fresh milk']);
+    expect(bobSees).toEqual(['Fresh milk']);
+  });
+
+  it('used-up items leave Stock and count as saved', async () => {
+    const before = await bob.backend.loadHome(homeId);
+    const milk = before.items.find((i) => i.name === 'Fresh milk')!;
+    await bob.backend.finishItem(homeId, milk.id, 'used');
+    const after = await alice.backend.loadHome(homeId);
+    const finished = after.items.find((i) => i.id === milk.id)!;
+    expect(finished).toMatchObject({ status: 'used', finishedBy: bob.auth.currentUser?.uid });
+    expect(finished.finishedOn).not.toBeNull();
+    expect(stockRows(after).some((r) => r.item.id === milk.id)).toBe(false);
+    expect(homeProgress(after, alice.auth.currentUser!.uid).used).toBe(1);
+  });
+
+  it('completes chores for points, and only you can undo yours', async () => {
+    const bobId = bob.auth.currentUser!.uid;
+    await alice.backend.addChore(homeId, { title: 'Water the plants', assigneeId: bobId, points: 10, repeatEveryDays: 3 });
+    let snap = await bob.backend.loadHome(homeId);
+    const chore = snap.chores[0];
+    const firstDue = chore.nextDue;
+    await bob.backend.completeChore(homeId, chore.id);
+
+    snap = await bob.backend.loadHome(homeId);
+    const row = todaysChores(snap, bobId).find((c) => c.chore.id === chore.id)!;
+    expect(row.done).toBe(true);
+    expect(homeProgress(snap, bobId).myPoints).toBe(10);
+    expect(snap.chores[0].nextDue).not.toBe(firstDue);
+
+    await expect(alice.backend.uncompleteChore(homeId, row.myCompletionId!)).rejects.toThrow('You can only undo your own chores.');
+    await bob.backend.uncompleteChore(homeId, row.myCompletionId!);
+    snap = await bob.backend.loadHome(homeId);
+    expect(snap.completions).toHaveLength(0);
+    expect(snap.chores[0].nextDue).toBe(firstDue);
+  });
+
+  it('saves your theme, and your new name reaches your homes', async () => {
+    await bob.backend.updateProfile({ theme: 'soda', funExtras: true, displayName: 'Bobby' });
+    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', funExtras: true, displayName: 'Bobby' });
+    const members = (await alice.backend.loadHome(homeId)).members.map((m) => m.displayName);
+    expect(members).toEqual(['Alice', 'Bobby']);
+  });
+
+  it('saves reminder switches for one home', async () => {
+    await bob.backend.updateMyReminders(homeId, { notifyChores: false });
+    const me = (await bob.backend.loadHome(homeId)).members.find((m) => m.userId === bob.auth.currentUser!.uid)!;
+    expect(me).toMatchObject({ notifyChores: false, notifyExpiry: true });
+  });
+
+  it('only owners rename; the last owner can’t leave others behind', async () => {
+    await expect(bob.backend.renameHome(homeId, 'Bob house')).rejects.toBeInstanceOf(FriendlyError);
+    await alice.backend.renameHome(homeId, 'Our home');
+    await expect(alice.backend.leaveHome(homeId)).rejects.toThrow('Make someone else an owner before you leave.');
+  });
+
+  it('leaving takes the home off your list and locks you out', async () => {
+    await bob.backend.leaveHome(homeId);
+    expect(await bob.backend.listHomes()).toEqual([]);
+    await expect(getDoc(doc(bob.db, 'homes', homeId))).rejects.toThrow();
+    expect((await alice.backend.listHomes())[0].memberNames).toEqual(['You']);
+  });
+
+  it('signs out', async () => {
+    await bob.backend.signOut();
+    expect(await bob.backend.currentUserId()).toBeNull();
+  });
+});

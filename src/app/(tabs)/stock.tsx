@@ -35,7 +35,7 @@ export default function StockScreen() {
     if (!picked) return;
     setBusy(true);
     try {
-      await act((b) => (how === 'delete' ? b.deleteItem(picked.item.id) : b.finishItem(picked.item.id, how)));
+      await act((b) => (how === 'delete' ? b.deleteItem(picked.item.homeId, picked.item.id) : b.finishItem(picked.item.homeId, picked.item.id, how)));
       setPicked(null);
     } finally {
       setBusy(false);
@@ -48,7 +48,7 @@ export default function StockScreen() {
         <View style={{ gap: 2 }}>
           <Txt variant="head" size={32} accessibilityRole="header">Stock</Txt>
           <Link href="/homes">
-            <Txt variant="heavy" size={14} color={c.muted}>{activeHome?.name} · {rows.length} items ▾</Txt>
+            <Txt variant="heavy" size={14} color={c.muted}>{activeHome?.name} · {rows.length} {rows.length === 1 ? 'item' : 'items'} ▾</Txt>
           </Link>
         </View>
 

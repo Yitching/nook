@@ -1,0 +1,302 @@
+rules_version = '2';
+
+// nook's Firestore security rules. They give the same protections as the
+// Supabase row-level security in supabase/migrations:
+// - you only see homes you belong to, and their stock, chores and members
+// - private items are visible only to their owner
+// - joining needs a valid invite code; invites last 7 days
+// - a home keeps at least one owner while anyone is still in it
+// - profiles are private to their owner (housemates see the name copied onto
+//   the home's member list)
+//
+// Layout:
+//   users/{uid}                     display name, theme, fun extras
+//   invites/{code}                  homeId, createdBy, expiresAt
+//   homes/{homeId}                  name, createdBy, createdAt, memberIds, ownerIds
+//   homes/{homeId}/members/{uid}    displayName, reminder switches, invite used
+//   homes/{homeId}/locations/{id}
+//   homes/{homeId}/items/{id}
+//   homes/{homeId}/chores/{id}
+//   homes/{homeId}/completions/{id}
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- helpers -----------------------------------------------------------
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
+    function homePath(h) { return /databases/$(database)/documents/homes/$(h); }
+    function memberPath(h, u) { return /databases/$(database)/documents/homes/$(h)/members/$(u); }
+    function home(h) { return get(homePath(h)).data; }
+    function homeAfter(h) { return getAfter(homePath(h)).data; }
+
+    function isMember(h) { return signedIn() && exists(homePath(h)) && me() in home(h).memberIds; }
+    function isOwner(h) { return signedIn() && exists(homePath(h)) && me() in home(h).ownerIds; }
+    function isMemberAfter(h) { return signedIn() && me() in homeAfter(h).memberIds; }
+
+    function data() { return request.resource.data; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function isDate(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function isDateOrNull(v) { return v == null || isDate(v); }
+    function isName(v, max) { return v is string && v.trim().size() > 0 && v.size() <= max; }
+    function isIntIn(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+
+    // ---- profiles ----------------------------------------------------------
+
+    function validProfile(p) {
+      return p.keys().hasOnly(['displayName', 'theme', 'funExtras'])
+        && p.keys().hasAll(['displayName', 'theme', 'funExtras'])
+        && isName(p.displayName, 40)
+        && p.theme in ['minimal', 'sunny', 'soda', 'bubblegum', 'matcha', 'midnight']
+        && (p.funExtras == null || p.funExtras is bool);
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && me() == userId;
+      allow create, update: if signedIn() && me() == userId && validProfile(data());
+      allow delete: if false;
+    }
+
+    // ---- invites -----------------------------------------------------------
+
+    match /invites/{code} {
+      // Knowing the code is what lets you in, so codes can be looked up one at
+      // a time but never listed.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if isMember(data().homeId)
+        && code.matches('^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$')
+        && data().keys().hasOnly(['homeId', 'createdBy', 'expiresAt'])
+        && data().createdBy == me()
+        && data().expiresAt is timestamp
+        && data().expiresAt > request.time
+        && data().expiresAt <= request.time + duration.value(7 * 24 * 60 + 10, 'm');
+      allow update, delete: if false;
+    }
+
+    function validInvite(code, h) {
+      let path = /databases/$(database)/documents/invites/$(code);
+      return code is string && exists(path)
+        && get(path).data.homeId == h
+        && get(path).data.expiresAt > request.time;
+    }
+
+    // ---- homes -------------------------------------------------------------
+
+    match /homes/{h} {
+      // List queries must ask for homes whose memberIds contain you.
+      allow read: if signedIn() && me() in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && data().keys().hasOnly(['name', 'createdBy', 'createdAt', 'memberIds', 'ownerIds'])
+        && isName(data().name, 60)
+        && data().createdBy == me()
+        && data().createdAt == request.time
+        && data().memberIds == [me()]
+        && data().ownerIds == [me()]
+        // Created together with your member doc, in one batch.
+        && existsAfter(memberPath(h, me()));
+
+      allow update: if signedIn() && (rename() || join() || leave() || changeOwners() || removeSomeone());
+
+      allow delete: if false;
+
+      function rename() {
+        return me() in resource.data.ownerIds
+          && changed().hasOnly(['name'])
+          && isName(data().name, 60);
+      }
+
+      // Adds only yourself, together with creating your member doc (whose
+      // rule checks the invite code).
+      function join() {
+        let before = resource.data.memberIds;
+        let after = data().memberIds;
+        return changed().hasOnly(['memberIds'])
+          && !(me() in before)
+          && after.size() == before.size() + 1
+          && after.hasAll(before)
+          && me() in after
+          && !exists(memberPath(h, me()))
+          && existsAfter(memberPath(h, me()));
+      }
+
+      // Removes only yourself, together with deleting your member doc. The
+      // last owner can't leave while anyone else is still here.
+      function leave() {
+        return me() in resource.data.memberIds
+          && changed().hasOnly(['memberIds', 'ownerIds'])
+          && data().memberIds == resource.data.memberIds.removeAll([me()])
+          && data().ownerIds == resource.data.ownerIds.removeAll([me()])
+          && (data().ownerIds.size() > 0 || data().memberIds.size() == 0)
+          && !existsAfter(memberPath(h, me()));
+      }
+
+      // Owners choose who else is an owner. Owners stay members, and there is
+      // always at least one.
+      function changeOwners() {
+        return me() in resource.data.ownerIds
+          && changed().hasOnly(['ownerIds'])
+          && data().ownerIds.size() > 0
+          && resource.data.memberIds.hasAll(data().ownerIds);
+      }
+
+      // Owners can remove one other person at a time.
+      function removeSomeone() {
+        let before = resource.data.memberIds;
+        let after = data().memberIds;
+        return me() in resource.data.ownerIds
+          && changed().hasOnly(['memberIds', 'ownerIds'])
+          && after.size() == before.size() - 1
+          && before.hasAll(after)
+          && me() in after
+          && after.hasAll(data().ownerIds)
+          && resource.data.ownerIds.hasAll(data().ownerIds)
+          && data().ownerIds.size() > 0;
+      }
+
+      // ---- members ----------------------------------------------------------
+
+      function validMember(m) {
+        return m.keys().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'joinedAt', 'invite'])
+          && m.keys().hasAll(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'joinedAt'])
+          && isName(m.displayName, 40)
+          && m.notifyExpiry is bool && m.notifyChores is bool && m.notifyUpkeep is bool
+          && m.joinedAt is timestamp;
+      }
+
+      match /members/{u} {
+        allow read: if isMember(h);
+
+        allow create: if signedIn() && me() == u
+          && validMember(data())
+          && data().joinedAt == request.time
+          && (
+            // Starting a new home.
+            (!exists(homePath(h)) && homeAfter(h).createdBy == me() && homeAfter(h).memberIds == [me()]
+              && !('invite' in data()))
+            // Joining with an invite code.
+            || (exists(homePath(h)) && !(me() in home(h).memberIds) && me() in homeAfter(h).memberIds
+              && validInvite(data().invite, h))
+          );
+
+        // Your own name and reminder switches.
+        allow update: if isMember(h) && me() == u
+          && validMember(data())
+          && changed().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep']);
+
+        // Deleted when you leave, or when an owner removes you.
+        allow delete: if signedIn() && (me() == u || isOwner(h)) && !(u in homeAfter(h).memberIds);
+      }
+
+      // ---- locations --------------------------------------------------------
+
+      function validLocation(l) {
+        return l.keys().hasOnly(['name', 'kind', 'sort'])
+          && l.keys().hasAll(['name', 'kind', 'sort'])
+          && isName(l.name, 40)
+          && l.kind in ['fridge', 'freezer', 'pantry', 'bathroom', 'other']
+          && isIntIn(l.sort, 0, 1000);
+      }
+
+      match /locations/{id} {
+        allow read: if isMember(h);
+        // isMemberAfter lets a new home's locations go in the same batch as the home.
+        allow create: if isMemberAfter(h) && validLocation(data());
+        allow update: if isMember(h) && validLocation(data());
+        allow delete: if isMember(h);
+      }
+
+      // ---- items --------------------------------------------------------------
+
+      function canSeeItem(i) { return i.visibility == 'shared' || i.ownerId == me(); }
+
+      function validItem(i) {
+        return i.keys().hasOnly([
+            'name', 'locationId', 'expiryDate', 'openedOn', 'daysGoodAfterOpening', 'visibility',
+            'ownerId', 'status', 'finishedAt', 'finishedMonth', 'finishedBy', 'createdBy', 'createdAt'])
+          && i.keys().hasAll([
+            'name', 'locationId', 'expiryDate', 'openedOn', 'daysGoodAfterOpening', 'visibility',
+            'ownerId', 'status', 'finishedAt', 'finishedMonth', 'finishedBy', 'createdBy', 'createdAt'])
+          && isName(i.name, 80)
+          && (i.locationId == null || i.locationId is string)
+          && isDateOrNull(i.expiryDate)
+          && isDateOrNull(i.openedOn)
+          && (i.daysGoodAfterOpening == null || isIntIn(i.daysGoodAfterOpening, 1, 3650))
+          && ((i.visibility == 'shared' && i.ownerId == null) || (i.visibility == 'private' && i.ownerId is string))
+          && i.status in ['active', 'used', 'binned'];
+      }
+
+      match /items/{id} {
+        // Queries must filter on visibility == 'shared', or on ownerId == you.
+        allow read: if isMember(h) && canSeeItem(resource.data);
+
+        allow create: if isMember(h) && validItem(data())
+          && data().createdBy == me()
+          && data().createdAt == request.time
+          && (data().visibility == 'shared' || data().ownerId == me())
+          && data().status == 'active'
+          && data().finishedAt == null && data().finishedMonth == null && data().finishedBy == null;
+
+        allow update: if isMember(h) && canSeeItem(resource.data) && validItem(data())
+          && !changed().hasAny(['visibility', 'ownerId', 'createdBy', 'createdAt'])
+          && (
+            // Edits while it's still in stock.
+            (resource.data.status == 'active' && data().status == 'active'
+              && !changed().hasAny(['finishedAt', 'finishedMonth', 'finishedBy']))
+            // Used up or binned, by you, now.
+            || (resource.data.status == 'active' && data().status in ['used', 'binned']
+              && data().finishedBy == me() && data().finishedAt == request.time
+              && data().finishedMonth is string && data().finishedMonth.matches('^[0-9]{4}-[0-9]{2}$'))
+          );
+
+        allow delete: if isMember(h) && canSeeItem(resource.data);
+      }
+
+      // ---- chores -------------------------------------------------------------
+
+      function validChore(c) {
+        return c.keys().hasOnly(['title', 'assigneeId', 'points', 'repeatEveryDays', 'nextDue', 'createdAt'])
+          && c.keys().hasAll(['title', 'assigneeId', 'points', 'repeatEveryDays', 'nextDue', 'createdAt'])
+          && isName(c.title, 80)
+          && (c.assigneeId == null || c.assigneeId in home(h).memberIds)
+          && isIntIn(c.points, 0, 100)
+          && (c.repeatEveryDays == null || isIntIn(c.repeatEveryDays, 1, 365))
+          && isDateOrNull(c.nextDue);
+      }
+
+      match /chores/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validChore(data()) && data().createdAt == request.time;
+        allow update: if isMember(h) && validChore(data()) && !changed().hasAny(['createdAt']);
+        allow delete: if isMember(h);
+      }
+
+      // ---- chore completions --------------------------------------------------
+
+      match /completions/{id} {
+        allow read: if isMember(h);
+
+        // Recorded by you, worth what the chore is worth, remembering when it
+        // was due so it can be undone.
+        allow create: if isMember(h)
+          && data().keys().hasOnly(['choreId', 'userId', 'points', 'completedOn', 'previousDue', 'createdAt'])
+          && data().keys().hasAll(['choreId', 'userId', 'points', 'completedOn', 'previousDue', 'createdAt'])
+          && data().userId == me()
+          && data().createdAt == request.time
+          && isDate(data().completedOn)
+          && data().choreId is string
+          && exists(/databases/$(database)/documents/homes/$(h)/chores/$(data().choreId))
+          && data().points == get(/databases/$(database)/documents/homes/$(h)/chores/$(data().choreId)).data.points
+          && data().previousDue == get(/databases/$(database)/documents/homes/$(h)/chores/$(data().choreId)).data.nextDue;
+
+        allow update: if false;
+        // You can only undo your own.
+        allow delete: if isMember(h) && resource.data.userId == me();
+      }
+    }
+  }
+}

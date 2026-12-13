@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { addDays, toDateOnly, today } from '../lib/dates';
 import { monthStart } from '../lib/progress';
 import { isThemeKey } from '../theme/tokens';
-import { FriendlyError, type Backend } from './backend';
+import { FriendlyError, type Backend, type SignInMethods } from './backend';
 import type {
   Chore,
   ChoreCompletion,
@@ -88,15 +88,17 @@ export class SupabaseBackend implements Backend {
     return () => data.subscription.unsubscribe();
   }
 
-  async sendSignInCode(email: string) {
-    const { error } = await this.client.auth.signInWithOtp({ email: email.trim() });
-    if (error) throw new FriendlyError(error.message);
-  }
-
-  async verifySignInCode(email: string, code: string) {
-    const { error } = await this.client.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-    if (error) throw new FriendlyError(error.message);
-  }
+  readonly signIn: SignInMethods = {
+    kind: 'email-code',
+    sendCode: async (email) => {
+      const { error } = await this.client.auth.signInWithOtp({ email: email.trim() });
+      if (error) throw new FriendlyError(error.message);
+    },
+    verifyCode: async (email, code) => {
+      const { error } = await this.client.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+      if (error) throw new FriendlyError(error.message);
+    },
+  };
 
   async signOut() {
     await this.client.auth.signOut();
@@ -243,7 +245,7 @@ export class SupabaseBackend implements Backend {
     );
   }
 
-  async finishItem(itemId: string, how: 'used' | 'binned') {
+  async finishItem(_homeId: string, itemId: string, how: 'used' | 'binned') {
     const me = await this.me();
     check(
       await this.client
@@ -253,7 +255,7 @@ export class SupabaseBackend implements Backend {
     );
   }
 
-  async deleteItem(itemId: string) {
+  async deleteItem(_homeId: string, itemId: string) {
     check(await this.client.from('items').delete().eq('id', itemId));
   }
 
@@ -270,11 +272,11 @@ export class SupabaseBackend implements Backend {
     );
   }
 
-  async completeChore(choreId: string) {
+  async completeChore(_homeId: string, choreId: string) {
     check(await this.client.rpc('complete_chore', { p_chore: choreId }));
   }
 
-  async uncompleteChore(completionId: string) {
+  async uncompleteChore(_homeId: string, completionId: string) {
     check(await this.client.rpc('uncomplete_chore', { p_completion: completionId }));
   }
 }

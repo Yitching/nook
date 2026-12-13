@@ -142,7 +142,7 @@ export default function TodayScreen() {
                   row={ch}
                   who={memberName(ch.chore.assigneeId)}
                   onToggle={() =>
-                    act((b) => (ch.done ? (ch.myCompletionId ? b.uncompleteChore(ch.myCompletionId) : Promise.resolve()) : b.completeChore(ch.chore.id)))
+                    act((b) => (ch.done ? (ch.myCompletionId ? b.uncompleteChore(ch.chore.homeId, ch.myCompletionId) : Promise.resolve()) : b.completeChore(ch.chore.homeId, ch.chore.id)))
                   }
                 />
               </View>

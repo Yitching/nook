@@ -1,0 +1,286 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Firestore,
+} from 'firebase/firestore';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+
+// Alice owns "Family home". Bob lives there too. Eve is not a member.
+let env: RulesTestEnvironment;
+
+const db = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore;
+const alice = () => db('alice');
+const bob = () => db('bob');
+const eve = () => db('eve');
+
+const inDays = (days: number) => Timestamp.fromMillis(Date.now() + days * 86_400_000);
+const member = (displayName: string) => ({
+  displayName,
+  notifyExpiry: true,
+  notifyChores: true,
+  notifyUpkeep: true,
+  joinedAt: serverTimestamp(),
+});
+const item = (over: Record<string, unknown> = {}) => ({
+  name: 'Fresh milk',
+  locationId: 'fridge',
+  expiryDate: '2026-12-20',
+  openedOn: null,
+  daysGoodAfterOpening: null,
+  visibility: 'shared',
+  ownerId: null,
+  status: 'active',
+  finishedAt: null,
+  finishedMonth: null,
+  finishedBy: null,
+  createdBy: 'bob',
+  createdAt: serverTimestamp(),
+  ...over,
+});
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-nook',
+    firestore: {
+      rules: readFileSync(resolve(__dirname, 'firestore.rules'), 'utf8'),
+      host: '127.0.0.1',
+      port: 8080,
+    },
+  });
+});
+
+afterAll(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore() as unknown as Firestore;
+    const now = Timestamp.now();
+    await setDoc(doc(d, 'users/alice'), { displayName: 'Alice', theme: 'minimal', funExtras: null });
+    await setDoc(doc(d, 'homes/h1'), { name: 'Family home', createdBy: 'alice', createdAt: now, memberIds: ['alice', 'bob'], ownerIds: ['alice'] });
+    await setDoc(doc(d, 'homes/h1/members/alice'), { ...member('Alice'), joinedAt: now });
+    await setDoc(doc(d, 'homes/h1/members/bob'), { ...member('Bob'), joinedAt: now });
+    await setDoc(doc(d, 'homes/h1/locations/fridge'), { name: 'Fridge', kind: 'fridge', sort: 0 });
+    await setDoc(doc(d, 'homes/h1/items/shared1'), { ...item(), createdAt: now });
+    await setDoc(doc(d, 'homes/h1/items/alicePrivate'), { ...item({ name: 'Eye drops', visibility: 'private', ownerId: 'alice', createdBy: 'alice' }), createdAt: now });
+    await setDoc(doc(d, 'homes/h1/chores/plants'), { title: 'Water the plants', assigneeId: 'bob', points: 10, repeatEveryDays: 3, nextDue: '2026-12-13', createdAt: now });
+    await setDoc(doc(d, 'homes/h1/completions/aliceDone'), { choreId: 'plants', userId: 'alice', points: 10, completedOn: '2026-12-10', previousDue: '2026-12-10', createdAt: now });
+    await setDoc(doc(d, 'homes/h2'), { name: 'Other home', createdBy: 'zed', createdAt: now, memberIds: ['zed'], ownerIds: ['zed'] });
+    await setDoc(doc(d, 'invites/ABCD-EFGH'), { homeId: 'h1', createdBy: 'alice', expiresAt: inDays(7) });
+    await setDoc(doc(d, 'invites/WXYZ-2345'), { homeId: 'h1', createdBy: 'alice', expiresAt: inDays(-1) });
+    await setDoc(doc(d, 'invites/HJKM-NPQR'), { homeId: 'h2', createdBy: 'zed', expiresAt: inDays(7) });
+  });
+});
+
+function joinBatch(d: Firestore, uid: string, home: string, invite: string | null, memberIds: string[]) {
+  const b = writeBatch(d);
+  b.update(doc(d, `homes/${home}`), { memberIds });
+  b.set(doc(d, `homes/${home}/members/${uid}`), invite ? { ...member('Eve'), invite } : member('Eve'));
+  return b.commit();
+}
+
+describe('profiles', () => {
+  it('you can read and write your own profile', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice')));
+    await assertSucceeds(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'soda', funExtras: true }));
+  });
+  it('housemates cannot read your profile', async () => {
+    await assertFails(getDoc(doc(bob(), 'users/alice')));
+  });
+  it('rejects unknown themes and extra fields', async () => {
+    await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'neon', funExtras: null }));
+    await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'soda', funExtras: null, admin: true }));
+  });
+});
+
+describe('creating a home', () => {
+  it('works with yourself as the only owner and member', async () => {
+    const d = eve();
+    const b = writeBatch(d);
+    b.set(doc(d, 'homes/new1'), { name: 'Eve flat', createdBy: 'eve', createdAt: serverTimestamp(), memberIds: ['eve'], ownerIds: ['eve'] });
+    b.set(doc(d, 'homes/new1/members/eve'), member('Eve'));
+    b.set(doc(d, 'homes/new1/locations/l1'), { name: 'Fridge', kind: 'fridge', sort: 0 });
+    await assertSucceeds(b.commit());
+  });
+  it('cannot put other people in it', async () => {
+    const d = eve();
+    const b = writeBatch(d);
+    b.set(doc(d, 'homes/new2'), { name: 'Trap', createdBy: 'eve', createdAt: serverTimestamp(), memberIds: ['eve', 'bob'], ownerIds: ['eve'] });
+    b.set(doc(d, 'homes/new2/members/eve'), member('Eve'));
+    await assertFails(b.commit());
+  });
+  it('cannot be written over an existing home', async () => {
+    const d = eve();
+    const b = writeBatch(d);
+    b.set(doc(d, 'homes/h1'), { name: 'Mine now', createdBy: 'eve', createdAt: serverTimestamp(), memberIds: ['eve'], ownerIds: ['eve'] });
+    b.set(doc(d, 'homes/h1/members/eve'), member('Eve'));
+    await assertFails(b.commit());
+  });
+});
+
+describe('outsiders', () => {
+  it('cannot see a home or anything in it', async () => {
+    await assertFails(getDoc(doc(eve(), 'homes/h1')));
+    await assertFails(getDocs(collection(eve(), 'homes/h1/members')));
+    await assertFails(getDocs(query(collection(eve(), 'homes/h1/items'), where('visibility', '==', 'shared'))));
+    await assertFails(getDocs(collection(eve(), 'homes/h1/chores')));
+    await assertFails(getDocs(collection(eve(), 'homes/h1/completions')));
+  });
+  it('can only list homes they are in', async () => {
+    await assertSucceeds(getDocs(query(collection(bob(), 'homes'), where('memberIds', 'array-contains', 'bob'))));
+    await assertFails(getDocs(collection(bob(), 'homes')));
+  });
+});
+
+describe('private items', () => {
+  it('housemates see shared items but not your private ones', async () => {
+    await assertSucceeds(getDoc(doc(bob(), 'homes/h1/items/shared1')));
+    await assertFails(getDoc(doc(bob(), 'homes/h1/items/alicePrivate')));
+    await assertSucceeds(getDoc(doc(alice(), 'homes/h1/items/alicePrivate')));
+  });
+  it('queries must leave out other people’s private items', async () => {
+    await assertSucceeds(getDocs(query(collection(bob(), 'homes/h1/items'), where('visibility', '==', 'shared'))));
+    await assertSucceeds(getDocs(query(collection(bob(), 'homes/h1/items'), where('ownerId', '==', 'bob'))));
+    await assertFails(getDocs(collection(bob(), 'homes/h1/items')));
+  });
+  it('you cannot make a private item in someone else’s name', async () => {
+    await assertFails(setDoc(doc(bob(), 'homes/h1/items/x'), item({ visibility: 'private', ownerId: 'alice' })));
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/items/y'), item({ visibility: 'private', ownerId: 'bob' })));
+  });
+  it('you cannot take over a shared item', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { visibility: 'private', ownerId: 'bob' }));
+  });
+  it('you cannot touch someone else’s private item', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/items/alicePrivate'), { name: 'Mine' }));
+    await assertFails(deleteDoc(doc(bob(), 'homes/h1/items/alicePrivate')));
+  });
+  it('marking used records who and when', async () => {
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { status: 'used', finishedBy: 'bob', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));
+  });
+  it('you cannot mark something used in someone else’s name', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { status: 'binned', finishedBy: 'alice', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));
+  });
+});
+
+describe('joining', () => {
+  it('works with a valid invite code', async () => {
+    await assertSucceeds(joinBatch(eve(), 'eve', 'h1', 'ABCD-EFGH', ['alice', 'bob', 'eve']));
+  });
+  it('fails with an expired code', async () => {
+    await assertFails(joinBatch(eve(), 'eve', 'h1', 'WXYZ-2345', ['alice', 'bob', 'eve']));
+  });
+  it('fails with a code for a different home', async () => {
+    await assertFails(joinBatch(eve(), 'eve', 'h1', 'HJKM-NPQR', ['alice', 'bob', 'eve']));
+  });
+  it('fails without a code', async () => {
+    await assertFails(joinBatch(eve(), 'eve', 'h1', null, ['alice', 'bob', 'eve']));
+    await assertFails(updateDoc(doc(eve(), 'homes/h1'), { memberIds: ['alice', 'bob', 'eve'] }));
+  });
+  it('a member cannot add someone else', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1'), { memberIds: ['alice', 'bob', 'eve'] }));
+  });
+});
+
+describe('roles', () => {
+  it('members cannot make themselves owners or rename the home', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1'), { ownerIds: ['alice', 'bob'] }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1'), { name: 'Bob home' }));
+  });
+  it('owners can rename and add owners', async () => {
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1'), { name: 'Our home' }));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1'), { ownerIds: ['alice', 'bob'] }));
+  });
+  it('owners cannot make an outsider an owner, or leave no owners', async () => {
+    await assertFails(updateDoc(doc(alice(), 'homes/h1'), { ownerIds: ['alice', 'eve'] }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1'), { ownerIds: [] }));
+  });
+});
+
+describe('leaving and removing', () => {
+  const leave = (d: Firestore, uid: string, memberIds: string[], ownerIds: string[]) => {
+    const b = writeBatch(d);
+    b.update(doc(d, 'homes/h1'), { memberIds, ownerIds });
+    b.delete(doc(d, `homes/h1/members/${uid}`));
+    return b.commit();
+  };
+  it('a member can leave', async () => {
+    await assertSucceeds(leave(bob(), 'bob', ['alice'], ['alice']));
+  });
+  it('the last owner cannot leave while others are still there', async () => {
+    await assertFails(leave(alice(), 'alice', ['bob'], []));
+  });
+  it('an owner can leave once someone else is an owner', async () => {
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1'), { ownerIds: ['alice', 'bob'] }));
+    await assertSucceeds(leave(alice(), 'alice', ['bob'], ['bob']));
+  });
+  it('owners can remove a member; members cannot remove anyone', async () => {
+    await assertFails(leave(bob(), 'alice', ['bob'], []));
+    await assertSucceeds(leave(alice(), 'bob', ['alice'], ['alice']));
+  });
+});
+
+describe('member settings', () => {
+  it('you can change your own reminders but not someone else’s', async () => {
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/members/bob'), { notifyChores: false }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/members/alice'), { notifyChores: false }));
+  });
+});
+
+describe('invites', () => {
+  it('members can create a 7-day code', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'invites/QRST-UVWX'), { homeId: 'h1', createdBy: 'bob', expiresAt: inDays(7) }));
+  });
+  it('outsiders cannot create codes for a home', async () => {
+    await assertFails(setDoc(doc(eve(), 'invites/QRST-UVWX'), { homeId: 'h1', createdBy: 'eve', expiresAt: inDays(7) }));
+  });
+  it('codes cannot last longer than 7 days, use other formats, or be overwritten', async () => {
+    await assertFails(setDoc(doc(bob(), 'invites/QRST-UVWX'), { homeId: 'h1', createdBy: 'bob', expiresAt: inDays(30) }));
+    await assertFails(setDoc(doc(bob(), 'invites/hello'), { homeId: 'h1', createdBy: 'bob', expiresAt: inDays(7) }));
+    await assertFails(setDoc(doc(bob(), 'invites/WXYZ-2345'), { homeId: 'h1', createdBy: 'bob', expiresAt: inDays(7) }));
+  });
+  it('codes can be looked up but not listed', async () => {
+    await assertSucceeds(getDoc(doc(eve(), 'invites/ABCD-EFGH')));
+    await assertFails(getDocs(collection(eve(), 'invites')));
+  });
+});
+
+describe('chores', () => {
+  const done = (uid: string, points: number, previousDue: string | null = '2026-12-13') => ({
+    choreId: 'plants', userId: uid, points, completedOn: '2026-12-13', previousDue, createdAt: serverTimestamp(),
+  });
+  it('completing records the chore’s points', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/completions/c1'), done('bob', 10)));
+  });
+  it('you cannot claim extra points or credit someone else', async () => {
+    await assertFails(setDoc(doc(bob(), 'homes/h1/completions/c2'), done('bob', 100)));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/completions/c3'), done('alice', 10)));
+  });
+  it('you can only undo your own', async () => {
+    await assertFails(deleteDoc(doc(bob(), 'homes/h1/completions/aliceDone')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/completions/aliceDone')));
+  });
+  it('chores can only be assigned to people in the home', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/chores/plants'), { assigneeId: 'eve' }));
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/chores/plants'), { assigneeId: 'alice' }));
+  });
+});

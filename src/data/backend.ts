@@ -7,17 +7,27 @@ import type {
   ReminderSettings,
 } from './types';
 
+/** How people sign in. Each backend offers one of these. */
+export type SignInMethods =
+  | { kind: 'demo'; start(): Promise<void> }
+  | { kind: 'email-code'; sendCode(email: string): Promise<void>; verifyCode(email: string, code: string): Promise<void> }
+  | {
+      kind: 'password';
+      signIn(email: string, password: string): Promise<void>;
+      createAccount(name: string, email: string, password: string): Promise<void>;
+      sendPasswordReset(email: string): Promise<void>;
+    };
+
 /**
  * Everything the app asks of its data source. The demo backend keeps data on
- * the device with sample content; the Supabase backend is the real thing.
+ * the device with sample content; Firebase and Supabase are the real thing.
  */
 export interface Backend {
-  readonly mode: 'demo' | 'supabase';
+  readonly mode: 'demo' | 'supabase' | 'firebase';
+  readonly signIn: SignInMethods;
 
   currentUserId(): Promise<string | null>;
   onAuthChange(listener: () => void): () => void;
-  sendSignInCode(email: string): Promise<void>;
-  verifySignInCode(email: string, code: string): Promise<void>;
   signOut(): Promise<void>;
 
   getProfile(): Promise<Profile>;
@@ -33,11 +43,11 @@ export interface Backend {
 
   loadHome(homeId: string): Promise<HomeSnapshot>;
   addItem(homeId: string, item: NewItem): Promise<void>;
-  finishItem(itemId: string, how: 'used' | 'binned'): Promise<void>;
-  deleteItem(itemId: string): Promise<void>;
+  finishItem(homeId: string, itemId: string, how: 'used' | 'binned'): Promise<void>;
+  deleteItem(homeId: string, itemId: string): Promise<void>;
   addChore(homeId: string, chore: NewChore): Promise<void>;
-  completeChore(choreId: string): Promise<void>;
-  uncompleteChore(completionId: string): Promise<void>;
+  completeChore(homeId: string, choreId: string): Promise<void>;
+  uncompleteChore(homeId: string, completionId: string): Promise<void>;
 }
 
 /** Errors meant to be shown to the person as they are. */

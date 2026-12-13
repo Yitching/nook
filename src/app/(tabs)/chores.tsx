@@ -57,7 +57,7 @@ export default function ChoresScreen() {
                   <ChoreLine
                     row={d}
                     who={`${name(d.chore.assigneeId)} · ${repeatLabel(d.chore.repeatEveryDays).toLowerCase()}`}
-                    onToggle={() => act((b) => (d.done ? (d.myCompletionId ? b.uncompleteChore(d.myCompletionId) : Promise.resolve()) : b.completeChore(d.chore.id)))}
+                    onToggle={() => act((b) => (d.done ? (d.myCompletionId ? b.uncompleteChore(d.chore.homeId, d.myCompletionId) : Promise.resolve()) : b.completeChore(d.chore.homeId, d.chore.id)))}
                   />
                 </View>
               ))

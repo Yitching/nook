@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addDays, today, type DateOnly } from '../lib/dates';
 import { monthStart } from '../lib/progress';
-import { FriendlyError, type Backend } from './backend';
+import { FriendlyError, type Backend, type SignInMethods } from './backend';
 import type {
   Chore,
   ChoreCompletion,
@@ -226,14 +226,15 @@ export class DemoBackend implements Backend {
     };
   }
 
-  async sendSignInCode() {}
-
-  async verifySignInCode() {
-    await this.mutate((s) => {
-      s.signedIn = true;
-    });
-    this.listeners.forEach((l) => l());
-  }
+  readonly signIn: SignInMethods = {
+    kind: 'demo',
+    start: async () => {
+      await this.mutate((s) => {
+        s.signedIn = true;
+      });
+      this.listeners.forEach((l) => l());
+    },
+  };
 
   async signOut() {
     await this.mutate((s) => {
@@ -381,7 +382,7 @@ export class DemoBackend implements Backend {
     return item;
   }
 
-  async finishItem(itemId: string, how: 'used' | 'binned') {
+  async finishItem(_homeId: string, itemId: string, how: 'used' | 'binned') {
     await this.mutate((s) => {
       const item = this.findVisibleItem(s, itemId);
       item.status = how;
@@ -390,7 +391,7 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async deleteItem(itemId: string) {
+  async deleteItem(_homeId: string, itemId: string) {
     await this.mutate((s) => {
       const item = this.findVisibleItem(s, itemId);
       s.items = s.items.filter((i) => i !== item);
@@ -404,7 +405,7 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async completeChore(choreId: string) {
+  async completeChore(_homeId: string, choreId: string) {
     await this.mutate((s) => {
       const chore = s.chores.find((c) => c.id === choreId);
       if (!chore) throw new FriendlyError('That chore is gone.');
@@ -422,7 +423,7 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async uncompleteChore(completionId: string) {
+  async uncompleteChore(_homeId: string, completionId: string) {
     await this.mutate((s) => {
       const done = s.completions.find((c) => c.id === completionId && c.userId === ME);
       if (!done) throw new FriendlyError('You can only undo your own chores.');

@@ -1,0 +1,536 @@
+import { FirebaseError } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile as updateAuthProfile,
+  type Auth,
+} from 'firebase/auth';
+import {
+  Timestamp,
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type Firestore,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
+import { monthStart } from '../../lib/progress';
+import { randomInts } from '../../lib/random';
+import { isThemeKey } from '../../theme/tokens';
+import { FriendlyError, type Backend, type SignInMethods } from '../backend';
+import type {
+  Chore,
+  ChoreCompletion,
+  HomeSnapshot,
+  HomeSummary,
+  Item,
+  Location,
+  Member,
+  NewChore,
+  NewItem,
+  Profile,
+  ReminderSettings,
+} from '../types';
+
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_DAYS = 7;
+const DEFAULT_LOCATIONS = [
+  { name: 'Fridge', kind: 'fridge', sort: 0 },
+  { name: 'Freezer', kind: 'freezer', sort: 1 },
+  { name: 'Pantry', kind: 'pantry', sort: 2 },
+  { name: 'Bathroom', kind: 'bathroom', sort: 3 },
+] as const;
+
+const AUTH_MESSAGES: Record<string, string> = {
+  'auth/invalid-credential': 'That email and password don’t match.',
+  'auth/wrong-password': 'That email and password don’t match.',
+  'auth/user-not-found': 'That email and password don’t match.',
+  'auth/invalid-email': 'That email address doesn’t look right.',
+  'auth/missing-email': 'Enter your email address.',
+  'auth/missing-password': 'Enter your password.',
+  'auth/email-already-in-use': 'There’s already an account with that email. Try signing in instead.',
+  'auth/weak-password': 'Use a password with at least 6 characters.',
+  'auth/password-does-not-meet-requirements': 'That password is too simple. Try a longer one.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+  'auth/network-request-failed': 'Can’t reach the server. Check your connection and try again.',
+  'auth/operation-not-allowed': 'Email and password sign-in isn’t turned on for this Firebase project yet.',
+};
+
+/** Turns Firebase errors into messages written for people. */
+function friendly(e: unknown): Error {
+  if (e instanceof FriendlyError) return e;
+  if (e instanceof FirebaseError) {
+    if (AUTH_MESSAGES[e.code]) return new FriendlyError(AUTH_MESSAGES[e.code]);
+    if (e.code === 'permission-denied') return new FriendlyError('You don’t have access to that. Try refreshing.');
+    if (e.code === 'unavailable') return new FriendlyError('Can’t reach the server. Check your connection and try again.');
+  }
+  return e instanceof Error ? e : new Error(String(e));
+}
+
+/** Accepts "abcd efgh", "ABCDEFGH" or "ABCD-EFGH". */
+export function normaliseInviteCode(code: string): string {
+  const letters = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return letters.length === 8 ? `${letters.slice(0, 4)}-${letters.slice(4)}` : letters;
+}
+
+function newInviteCode(): string {
+  const chars = randomInts(8, INVITE_ALPHABET.length).map((i) => INVITE_ALPHABET[i]);
+  return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
+}
+
+const dateOf = (v: unknown): DateOnly | null => (v instanceof Timestamp ? toDateOnly(v.toDate()) : null);
+
+function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
+  const r = s.data({ serverTimestamps: 'estimate' });
+  return {
+    id: s.id,
+    homeId,
+    locationId: r.locationId ?? null,
+    name: r.name,
+    expiryDate: r.expiryDate ?? null,
+    openedOn: r.openedOn ?? null,
+    daysGoodAfterOpening: r.daysGoodAfterOpening ?? null,
+    visibility: r.visibility,
+    ownerId: r.ownerId ?? null,
+    status: r.status,
+    finishedOn: dateOf(r.finishedAt),
+    finishedBy: r.finishedBy ?? null,
+  };
+}
+
+type HomeDoc = { name: string; memberIds: string[]; ownerIds: string[] };
+
+export class FirebaseBackend implements Backend {
+  readonly mode = 'firebase' as const;
+  private auth: Auth;
+  private db: Firestore;
+
+  constructor({ auth, db }: { auth: Auth; db: Firestore }) {
+    this.auth = auth;
+    this.db = db;
+  }
+
+  readonly signIn: SignInMethods = {
+    kind: 'password',
+    signIn: async (email, password) => {
+      try {
+        await signInWithEmailAndPassword(this.auth, email.trim(), password);
+      } catch (e) {
+        throw friendly(e);
+      }
+    },
+    createAccount: async (name, email, password) => {
+      const displayName = name.trim().slice(0, 40);
+      if (!displayName) throw new FriendlyError('Tell us your name, so your housemates know who you are.');
+      try {
+        const { user } = await createUserWithEmailAndPassword(this.auth, email.trim(), password);
+        await updateAuthProfile(user, { displayName });
+        await setDoc(doc(this.db, 'users', user.uid), { displayName, theme: 'minimal', funExtras: null });
+      } catch (e) {
+        throw friendly(e);
+      }
+    },
+    sendPasswordReset: async (email) => {
+      try {
+        await sendPasswordResetEmail(this.auth, email.trim());
+      } catch (e) {
+        // Don't reveal whether an account exists.
+        if (e instanceof FirebaseError && e.code === 'auth/user-not-found') return;
+        throw friendly(e);
+      }
+    },
+  };
+
+  private me(): string {
+    const id = this.auth.currentUser?.uid;
+    if (!id) throw new FriendlyError('Please sign in again.');
+    return id;
+  }
+
+  private home(homeId: string) {
+    return doc(this.db, 'homes', homeId);
+  }
+
+  private async readHome(homeId: string): Promise<HomeDoc> {
+    const snap = await getDoc(this.home(homeId));
+    if (!snap.exists()) throw new FriendlyError('That home is gone.');
+    return snap.data() as HomeDoc;
+  }
+
+  private async wrap<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      throw friendly(e);
+    }
+  }
+
+  async currentUserId() {
+    await this.auth.authStateReady();
+    return this.auth.currentUser?.uid ?? null;
+  }
+
+  onAuthChange(listener: () => void) {
+    return onAuthStateChanged(this.auth, () => listener());
+  }
+
+  async signOut() {
+    await signOut(this.auth);
+  }
+
+  // ---- profile ---------------------------------------------------------------
+
+  getProfile(): Promise<Profile> {
+    return this.wrap(async () => {
+      const id = this.me();
+      const ref = doc(this.db, 'users', id);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const r = snap.data();
+        return {
+          id,
+          displayName: r.displayName,
+          theme: isThemeKey(r.theme) ? r.theme : 'minimal',
+          funExtras: typeof r.funExtras === 'boolean' ? r.funExtras : null,
+        };
+      }
+      // First visit: start a profile from the account's name or email.
+      const user = this.auth.currentUser;
+      const fallback = (user?.displayName || user?.email?.split('@')[0] || 'Me').trim().slice(0, 40) || 'Me';
+      const profile = { displayName: fallback, theme: 'minimal' as const, funExtras: null };
+      await setDoc(ref, profile);
+      return { id, ...profile };
+    });
+  }
+
+  updateProfile(patch: Partial<Omit<Profile, 'id'>>) {
+    return this.wrap(async () => {
+      const id = this.me();
+      const current = await this.getProfile();
+      const next = {
+        displayName: (patch.displayName ?? current.displayName).trim().slice(0, 40),
+        theme: patch.theme ?? current.theme,
+        funExtras: patch.funExtras !== undefined ? patch.funExtras : current.funExtras,
+      };
+      if (!next.displayName) throw new FriendlyError('Your name can’t be empty.');
+      const batch = writeBatch(this.db);
+      batch.set(doc(this.db, 'users', id), next);
+      // Housemates read your name from each home's member list.
+      if (next.displayName !== current.displayName) {
+        const homes = await getDocs(query(collection(this.db, 'homes'), where('memberIds', 'array-contains', id)));
+        homes.forEach((h) => batch.update(doc(this.db, 'homes', h.id, 'members', id), { displayName: next.displayName }));
+      }
+      await batch.commit();
+    });
+  }
+
+  // ---- homes -----------------------------------------------------------------
+
+  listHomes(): Promise<HomeSummary[]> {
+    return this.wrap(async () => {
+      const me = this.me();
+      const homes = await getDocs(query(collection(this.db, 'homes'), where('memberIds', 'array-contains', me)));
+      const summaries = await Promise.all(
+        homes.docs.map(async (h) => {
+          const home = h.data() as HomeDoc;
+          const members = await getDocs(collection(this.db, 'homes', h.id, 'members'));
+          const names = new Map(members.docs.map((m) => [m.id, m.data().displayName as string]));
+          return {
+            id: h.id,
+            name: home.name,
+            myRole: home.ownerIds.includes(me) ? ('owner' as const) : ('member' as const),
+            memberNames: home.memberIds.map((u) => (u === me ? 'You' : names.get(u) ?? 'Someone')),
+          };
+        }),
+      );
+      return summaries.sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }
+
+  createHome(name: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const homeName = name.trim().slice(0, 60);
+      if (!homeName) throw new FriendlyError('Give your home a name.');
+      const profile = await this.getProfile();
+      const ref = doc(collection(this.db, 'homes'));
+      const batch = writeBatch(this.db);
+      batch.set(ref, { name: homeName, createdBy: me, createdAt: serverTimestamp(), memberIds: [me], ownerIds: [me] });
+      batch.set(doc(ref, 'members', me), {
+        displayName: profile.displayName,
+        notifyExpiry: true,
+        notifyChores: true,
+        notifyUpkeep: true,
+        joinedAt: serverTimestamp(),
+      });
+      for (const l of DEFAULT_LOCATIONS) batch.set(doc(collection(ref, 'locations')), { ...l });
+      await batch.commit();
+      return ref.id;
+    });
+  }
+
+  joinHome(rawCode: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const code = normaliseInviteCode(rawCode);
+      const wrong = new FriendlyError('That invite code is wrong or has expired.');
+      if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) throw wrong;
+      const invite = await getDoc(doc(this.db, 'invites', code));
+      if (!invite.exists()) throw wrong;
+      const { homeId, expiresAt } = invite.data() as { homeId: string; expiresAt: Timestamp };
+      if (expiresAt.toMillis() <= Date.now()) throw wrong;
+
+      // Already in it? Outsiders can't read a home, so a refusal means "not yet".
+      try {
+        const home = await getDoc(this.home(homeId));
+        if (home.exists() && (home.data() as HomeDoc).memberIds.includes(me)) return homeId;
+      } catch (e) {
+        if (!(e instanceof FirebaseError && e.code === 'permission-denied')) throw e;
+      }
+
+      const profile = await this.getProfile();
+      const batch = writeBatch(this.db);
+      batch.update(this.home(homeId), { memberIds: arrayUnion(me) });
+      batch.set(doc(this.db, 'homes', homeId, 'members', me), {
+        displayName: profile.displayName,
+        notifyExpiry: true,
+        notifyChores: true,
+        notifyUpkeep: true,
+        joinedAt: serverTimestamp(),
+        invite: code,
+      });
+      try {
+        await batch.commit();
+      } catch (e) {
+        if (e instanceof FirebaseError && e.code === 'permission-denied') throw wrong;
+        throw e;
+      }
+      return homeId;
+    });
+  }
+
+  leaveHome(homeId: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const home = await this.readHome(homeId);
+      if (!home.memberIds.includes(me)) throw new FriendlyError('You are not in this home.');
+      const otherOwners = home.ownerIds.filter((u) => u !== me);
+      const others = home.memberIds.filter((u) => u !== me);
+      if (home.ownerIds.includes(me) && otherOwners.length === 0 && others.length > 0) {
+        throw new FriendlyError('Make someone else an owner before you leave.');
+      }
+      const batch = writeBatch(this.db);
+      batch.update(this.home(homeId), { memberIds: arrayRemove(me), ownerIds: arrayRemove(me) });
+      batch.delete(doc(this.db, 'homes', homeId, 'members', me));
+      await batch.commit();
+    });
+  }
+
+  renameHome(homeId: string, name: string) {
+    return this.wrap(async () => {
+      const homeName = name.trim().slice(0, 60);
+      if (!homeName) throw new FriendlyError('Give your home a name.');
+      const home = await this.readHome(homeId);
+      if (!home.ownerIds.includes(this.me())) throw new FriendlyError('Only owners can rename the home.');
+      await updateDoc(this.home(homeId), { name: homeName });
+    });
+  }
+
+  createInvite(homeId: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      // A little under 7 days, so a phone clock that runs fast still passes the rule.
+      const expiresAt = Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86_400_000 - 5 * 60_000);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = newInviteCode();
+        try {
+          // The rules allow creating a code but never overwriting one, so a clash is refused.
+          await setDoc(doc(this.db, 'invites', code), { homeId, createdBy: me, expiresAt });
+          return code;
+        } catch (e) {
+          if (!(e instanceof FirebaseError && e.code === 'permission-denied')) throw e;
+        }
+      }
+      throw new FriendlyError('Couldn’t make an invite code. Try again.');
+    });
+  }
+
+  updateMyReminders(homeId: string, patch: ReminderSettings) {
+    return this.wrap(async () => {
+      const change: Record<string, boolean> = {};
+      if (patch.notifyExpiry !== undefined) change.notifyExpiry = patch.notifyExpiry;
+      if (patch.notifyChores !== undefined) change.notifyChores = patch.notifyChores;
+      if (patch.notifyUpkeep !== undefined) change.notifyUpkeep = patch.notifyUpkeep;
+      await updateDoc(doc(this.db, 'homes', homeId, 'members', this.me()), change);
+    });
+  }
+
+  // ---- one home ----------------------------------------------------------------
+
+  loadHome(homeId: string): Promise<HomeSnapshot> {
+    return this.wrap(async () => {
+      const me = this.me();
+      const thisMonth = monthStart(today());
+      const month = thisMonth.slice(0, 7);
+      const since = monthStart(addDays(thisMonth, -1));
+      const items = collection(this.db, 'homes', homeId, 'items');
+      const shared = where('visibility', '==', 'shared');
+      const mine = [where('ownerId', '==', me), where('visibility', '==', 'private')] as const;
+
+      // The rules only let you read shared items and your own private ones, so
+      // each query says which it is asking for. Equality filters only, so no
+      // extra indexes are needed.
+      const [home, members, locations, itemSnaps, chores, completions] = await Promise.all([
+        this.readHome(homeId),
+        getDocs(collection(this.db, 'homes', homeId, 'members')),
+        getDocs(query(collection(this.db, 'homes', homeId, 'locations'), orderBy('sort'))),
+        Promise.all([
+          getDocs(query(items, shared, where('status', '==', 'active'))),
+          getDocs(query(items, shared, where('finishedMonth', '==', month))),
+          getDocs(query(items, ...mine, where('status', '==', 'active'))),
+          getDocs(query(items, ...mine, where('finishedMonth', '==', month))),
+        ]),
+        getDocs(query(collection(this.db, 'homes', homeId, 'chores'), orderBy('createdAt'))),
+        getDocs(query(collection(this.db, 'homes', homeId, 'completions'), where('completedOn', '>=', since))),
+      ]);
+
+      const memberDocs = new Map(members.docs.map((m) => [m.id, m.data()]));
+      return {
+        members: home.memberIds
+          .filter((u) => memberDocs.has(u))
+          .map((u): Member => {
+            const m = memberDocs.get(u)!;
+            return {
+              userId: u,
+              displayName: m.displayName,
+              role: home.ownerIds.includes(u) ? 'owner' : 'member',
+              notifyExpiry: m.notifyExpiry,
+              notifyChores: m.notifyChores,
+              notifyUpkeep: m.notifyUpkeep,
+            };
+          }),
+        locations: locations.docs.map((l): Location => ({ id: l.id, name: l.data().name, kind: l.data().kind })),
+        items: itemSnaps.flatMap((s) => s.docs.map((d) => toItem(homeId, d))),
+        chores: chores.docs.map((c): Chore => {
+          const r = c.data();
+          return {
+            id: c.id,
+            homeId,
+            title: r.title,
+            assigneeId: r.assigneeId ?? null,
+            points: r.points,
+            repeatEveryDays: r.repeatEveryDays ?? null,
+            nextDue: r.nextDue ?? null,
+          };
+        }),
+        completions: completions.docs.map((c): ChoreCompletion => {
+          const r = c.data();
+          return { id: c.id, choreId: r.choreId, userId: r.userId, points: r.points, completedOn: r.completedOn };
+        }),
+      };
+    });
+  }
+
+  addItem(homeId: string, input: NewItem) {
+    return this.wrap(async () => {
+      const me = this.me();
+      await addDoc(collection(this.db, 'homes', homeId, 'items'), {
+        name: input.name.trim().slice(0, 80),
+        locationId: input.locationId,
+        expiryDate: input.expiryDate,
+        openedOn: input.openedOn,
+        daysGoodAfterOpening: input.daysGoodAfterOpening,
+        visibility: input.private ? 'private' : 'shared',
+        ownerId: input.private ? me : null,
+        status: 'active',
+        finishedAt: null,
+        finishedMonth: null,
+        finishedBy: null,
+        createdBy: me,
+        createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  finishItem(homeId: string, itemId: string, how: 'used' | 'binned') {
+    return this.wrap(async () => {
+      await updateDoc(doc(this.db, 'homes', homeId, 'items', itemId), {
+        status: how,
+        finishedAt: serverTimestamp(),
+        finishedMonth: today().slice(0, 7),
+        finishedBy: this.me(),
+      });
+    });
+  }
+
+  deleteItem(homeId: string, itemId: string) {
+    return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'items', itemId)));
+  }
+
+  addChore(homeId: string, input: NewChore) {
+    return this.wrap(async () => {
+      await addDoc(collection(this.db, 'homes', homeId, 'chores'), {
+        title: input.title.trim().slice(0, 80),
+        assigneeId: input.assigneeId,
+        points: input.points,
+        repeatEveryDays: input.repeatEveryDays,
+        nextDue: today(),
+        createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  completeChore(homeId: string, choreId: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const choreRef = doc(this.db, 'homes', homeId, 'chores', choreId);
+      const doneRef = doc(collection(this.db, 'homes', homeId, 'completions'));
+      await runTransaction(this.db, async (tx) => {
+        const chore = await tx.get(choreRef);
+        if (!chore.exists()) throw new FriendlyError('That chore is gone.');
+        const c = chore.data();
+        tx.set(doneRef, {
+          choreId,
+          userId: me,
+          points: c.points,
+          completedOn: today(),
+          previousDue: c.nextDue ?? null,
+          createdAt: serverTimestamp(),
+        });
+        tx.update(choreRef, { nextDue: c.repeatEveryDays ? addDays(today(), c.repeatEveryDays) : null });
+      });
+    });
+  }
+
+  uncompleteChore(homeId: string, completionId: string) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const doneRef = doc(this.db, 'homes', homeId, 'completions', completionId);
+      await runTransaction(this.db, async (tx) => {
+        const done = await tx.get(doneRef);
+        if (!done.exists() || done.data().userId !== me) throw new FriendlyError('You can only undo your own chores.');
+        const choreRef = doc(this.db, 'homes', homeId, 'chores', done.data().choreId);
+        const chore = await tx.get(choreRef);
+        if (chore.exists()) tx.update(choreRef, { nextDue: done.data().previousDue ?? null });
+        tx.delete(doneRef);
+      });
+    });
+  }
+}

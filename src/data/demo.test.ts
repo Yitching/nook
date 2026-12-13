@@ -50,7 +50,7 @@ describe('demo backend', () => {
   it('moves a used item out of Stock and into the saved count', async () => {
     const before = await demo.loadHome('h-family');
     const spinach = before.items.find((i) => i.name === 'Baby spinach')!;
-    await demo.finishItem(spinach.id, 'used');
+    await demo.finishItem('h-family', spinach.id, 'used');
     const after = await demo.loadHome('h-family');
     expect(stockRows(after).some((r) => r.item.id === spinach.id)).toBe(false);
     expect(homeProgress(after, 'u-you').used).toBe(homeProgress(before, 'u-you').used + 1);
@@ -58,12 +58,12 @@ describe('demo backend', () => {
 
   it('completes and undoes a chore, with points', async () => {
     const before = homeProgress(await demo.loadHome('h-family'), 'u-you').myPoints;
-    await demo.completeChore('c-plants');
+    await demo.completeChore('h-family', 'c-plants');
     let snap = await demo.loadHome('h-family');
     const row = todaysChores(snap, 'u-you').find((c) => c.chore.id === 'c-plants')!;
     expect(row.done).toBe(true);
     expect(homeProgress(snap, 'u-you').myPoints).toBe(before + 10);
-    await demo.uncompleteChore(row.myCompletionId!);
+    await demo.uncompleteChore('h-family', row.myCompletionId!);
     snap = await demo.loadHome('h-family');
     expect(todaysChores(snap, 'u-you').find((c) => c.chore.id === 'c-plants')?.done).toBe(false);
   });
