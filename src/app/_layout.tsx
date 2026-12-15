@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
@@ -8,8 +9,12 @@ import { FONT_MAP, ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { Button, Message, Screen } from '../ui/kit';
 import { HomeSetup } from '../screens/HomeSetup';
 import { SignIn } from '../screens/SignIn';
+import { registerServiceWorker } from '../lib/serviceWorker';
 
 export default function RootLayout() {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
   const [fontsLoaded, fontError] = useFonts(FONT_MAP);
   return (
     <SafeAreaProvider>

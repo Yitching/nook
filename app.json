@@ -21,7 +21,13 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "bundler": "metro"
+      "bundler": "metro",
+      "name": "nook",
+      "shortName": "nook",
+      "description": "Your home’s fridge, chores and reminders, shared with the people you live with.",
+      "themeColor": "#2F6B4F",
+      "backgroundColor": "#F6F5F0",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",
