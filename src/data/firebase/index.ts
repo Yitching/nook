@@ -3,6 +3,7 @@ import { connectAuthEmulator } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { makeAuth } from './auth';
 import { FirebaseBackend } from './backend';
+import { makeNotifications } from './notifications';
 
 /** The web app config from the Firebase console, read from EXPO_PUBLIC_FIREBASE_* settings. */
 export function readFirebaseConfig(): FirebaseOptions | null {
@@ -14,6 +15,8 @@ export function readFirebaseConfig(): FirebaseOptions | null {
     projectId,
     authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || `${projectId}.firebaseapp.com`,
     appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+    // The app ID looks like 1:<sender id>:web:<hash>, so the sender ID needn't be set separately.
+    messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || process.env.EXPO_PUBLIC_FIREBASE_APP_ID?.split(':')[1],
   };
 }
 
@@ -26,5 +29,5 @@ export function createFirebaseBackend(config: FirebaseOptions): FirebaseBackend 
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
-  return new FirebaseBackend({ auth, db });
+  return new FirebaseBackend({ auth, db, notifications: makeNotifications({ app, auth, db }) });
 }

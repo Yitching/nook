@@ -8,6 +8,7 @@ import type { Member, ReminderSettings } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Crown, Icon } from '../../ui/art';
 import { Button, Card, Chip, Divider, Field, Row, Screen, SectionTitle, Toggle, Txt } from '../../ui/kit';
+import { DeviceNotificationsRow } from '../../ui/DeviceNotificationsRow';
 import { Avatar } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
 
@@ -135,6 +136,7 @@ export default function HomeSettingsScreen() {
               </Row>
             </Pressable>
           </Link>
+          {backend.notifications ? <DeviceNotificationsRow notifications={backend.notifications} /> : null}
           {REMINDERS.map((r) => (
             <View key={r.key}>
               <Divider />

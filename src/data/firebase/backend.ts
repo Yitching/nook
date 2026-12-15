@@ -201,6 +201,8 @@ export class FirebaseBackend implements Backend {
   }
 
   async signOut() {
+    // Stop this device getting the last person's reminders.
+    await this.notifications?.disable().catch(() => {});
     await signOut(this.auth);
   }
 
