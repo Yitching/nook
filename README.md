@@ -2,9 +2,9 @@
 
 A shared home app: what's in the fridge and when to use it up, whose turn it is for the chores, and the little upkeep jobs a home needs. One person can belong to several homes, for example a family home with parents now and a home with a partner later. Each home has its own stock, chores, members and reminder settings.
 
-Built with Expo (React Native, iOS, Android and web). Data lives in Firebase (Supabase also works), and the web app deploys to Vercel.
+Built with Expo (React Native, iOS, Android and web). Data lives in Firebase, and the web app deploys to Vercel, where it can be added to a phone's Home Screen like an app.
 
-## What's in this first version
+## What it does
 
 - **Accounts**: sign up with your name, email and password; reset a forgotten password by email.
 - **Homes**
@@ -15,16 +15,20 @@ Built with Expo (React Native, iOS, Android and web). Data lives in Firebase (Su
   - Items by place (fridge, freezer, pantry, bathroom).
   - A use-by date that takes the earlier of the printed date and "good for N days once opened".
   - Grouped into expired, this week and later.
-  - Mark items used or binned.
+  - Mark items used or binned. Using something up can add it straight to the shopping list.
   - Items can be **private**: only you see them, even inside a shared home. The server's security rules enforce this.
+- **Shopping list**, shared by the home: add things with a quantity, tick them off in the shop, clear the trolley. Things you used up lately are suggested.
 - **Chores**: repeating chores with an assignee and points. Ticking one off moves it to its next date, and you can undo your own tick.
-- **Today**: what to use up soon, today's chores, a monthly "saved from the bin" meter, a streak and a points chart.
+- **Upkeep & warranties**: jobs that repeat every few months (service the aircon, change the water filter) and warranty end dates. "Done today" moves a job to its next date.
+- **Today**: what to use up soon, today's chores, upkeep coming up, a monthly "saved from the bin" meter, a streak and a points chart.
+- **Live updates**: when someone else in the home adds or ticks something, it shows up on your screen without refreshing.
+- **Morning reminders** by push notification, about 7am: things to use up in the next 3 days, your chores due, upkeep due soon and warranties ending in 30, 7 or 1 days. Each person picks which kinds they want for each home, and turns notifications on for each device.
 - **Themes** are a per-person setting, so two people in the same home can use different ones.
   - Themes: Minimal, Sunny Side, Soda Pop, Bubblegum, Matcha Mochi, Midnight Snack.
   - **Fun extras** (the Nooky mascot, food faces, points, streaks) have their own switch. It is off by default on Minimal and on for the rest.
-- **Reminder settings** for each home: expiring items, chores, upkeep. They are stored per home; push delivery is not built yet.
+- **Installable web app**: an app icon, opens full screen from the Home Screen, and opens without a connection to show the last version.
 
-Not built yet: shared shopping lists (the Lists tab is a placeholder), upkeep and warranty tracking, push notifications, recipes and the final app icon.
+Not built yet: push notifications in the phone apps (the web app has them), recipes.
 
 ## Run it
 
@@ -63,6 +67,7 @@ Without any server settings the app runs in **demo mode**:
    EXPO_PUBLIC_FIREBASE_PROJECT_ID=...
    EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=...
    EXPO_PUBLIC_FIREBASE_APP_ID=...
+   EXPO_PUBLIC_FIREBASE_VAPID_KEY=...   # only for notifications, see below
    ```
 
 7. Restart `npx expo start`.
@@ -77,18 +82,68 @@ These values identify your Firebase project, and are safe to ship in the app: th
 2. **Redeploy**. Expo bakes these values in at build time, so a deploy from before you added them still runs in demo mode.
 3. In Firebase, **Authentication → Settings → Authorized domains**: add your Vercel domain (for example `nook-yourname.vercel.app`). That keeps password reset links and future sign-in options working there.
 
-### Supabase instead
+### Turn on morning reminders
 
-nook also runs on Supabase. It uses Supabase only when the Firebase settings are absent.
+Reminders need three more settings in Vercel. Two keys come from Firebase, and one password you make up.
 
-1. Create a Supabase project.
-2. Apply the migration in `supabase/migrations/`. With the Supabase CLI, run `supabase db push`. Or paste the file into the SQL editor.
-3. In Authentication, turn on email sign-in with a one-time code. The app asks for the 6-digit code, so the email template must include `{{ .Token }}`.
-4. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`, and restart.
+1. **The web push key.** In Firebase, **Project settings → Cloud Messaging**. Under **Web configuration → Web Push certificates**, press **Generate key pair**. Copy the long key that appears.
+   - In Vercel, add it as `EXPO_PUBLIC_FIREBASE_VAPID_KEY`.
+2. **The server key.** In Firebase, **Project settings → Service accounts**, press **Generate new private key**. A `.json` file downloads.
+   - In Vercel, add a variable called `FIREBASE_SERVICE_ACCOUNT`. Open the file in a text editor, copy everything in it, and paste it in as the value.
+   - Keep this file secret. Don't commit it, and delete the download once it's in Vercel. It can read and change everything in your Firebase project.
+3. **The cron password.** In Vercel, add `CRON_SECRET` with any long random text (16 characters or more). Vercel sends it with the daily job so nobody else can trigger it.
+4. **Redeploy.**
+5. Open nook, go to **Home → Notifications on this device**, turn it on and press **Send a test notification**.
+
+On an **iPhone**, notifications only work once nook is on the Home Screen: open the site in Safari, tap **Share → Add to Home Screen**, then open nook from the new icon. On Android and computers, they work in the browser.
+
+The reminders go out once a day at 23:00 UTC, which is 7am in Singapore. To change it, edit the `crons` schedule in `vercel.json`. Vercel's free plan runs a cron at most once a day, and may run it any time within that hour.
+
+The pieces:
+- `src/data/firebase/notifications.web.ts` asks for permission and saves the device's push token in `users/{uid}/devices`.
+- `api/daily-reminders.ts` is the daily job; `server/reminders.ts` builds each person's digest with the same privacy rules as the app (shared items, plus only your own private ones).
+- `api/test-notification.ts` sends the test.
+- `public/sw.js` shows the notification and opens nook when you tap it.
+
+### Add nook to your Home Screen
+
+- **iPhone**: in Safari, **Share → Add to Home Screen**.
+- **Android**: in Chrome, **⋮ → Add to Home screen** (or **Install app**).
+
+It then opens full screen with the nook icon, like an app.
+
+### Phone apps for the App Store and Google Play
+
+The app is ready to build with EAS, Expo's build service. `app.json` sets the app ID `com.yitching.nook` for both stores, and `eas.json` has two build types: `preview` for testing on your own phone, `production` for the stores.
+
+You need:
+- an [Expo account](https://expo.dev/signup) (free);
+- for the App Store, an Apple Developer account (US$99 a year);
+- for Google Play, a Google Play developer account (US$25, one time).
+
+Then:
+
+```bash
+npx eas-cli login
+```
+
+```bash
+npx eas-cli env:create --environment production --environment preview --name EXPO_PUBLIC_FIREBASE_API_KEY --value YOUR-KEY --visibility plaintext
+```
+
+Do the same for `EXPO_PUBLIC_FIREBASE_PROJECT_ID`, `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN` and `EXPO_PUBLIC_FIREBASE_APP_ID`. Without them the phone apps run in demo mode.
+
+```bash
+npx eas-cli build --profile preview --platform android
+```
+
+That gives you an Android app file you can install on your phone to try. For the stores, build with `--profile production` and send it with `npx eas-cli submit`.
+
+The phone apps don't get push notifications yet; that needs Apple and Google push keys and more work. Until then, the Home Screen web app is the way to get reminders.
 
 ## How the data is protected
 
-Firebase uses the security rules in `firebase/firestore.rules`. Supabase uses row-level security in `supabase/migrations/20261212000000_init.sql`. Both enforce the same things:
+The security rules in `firebase/firestore.rules` enforce these:
 
 - You can only see homes you belong to, and only their stock, chores and members.
 - Private items are visible only to their owner. Other members of the home can't read them.
@@ -96,7 +151,8 @@ Firebase uses the security rules in `firebase/firestore.rules`. Supabase uses ro
 - Only owners rename the home, choose other owners or remove people.
 - The last owner can't leave while other people are still in the home.
 - Chore points match the chore, and you can only undo your own.
-- Your profile is private; housemates see only the name on the home's member list.
+- The shopping list and upkeep are shared by the home's members; only you can say you added or ticked something.
+- Your profile and your devices' push tokens are private; housemates see only the name on the home's member list.
 
 ## Checks
 
@@ -109,10 +165,6 @@ npm test
 ```
 
 ```bash
-npm run test:db
-```
-
-```bash
 npm run lint
 ```
 
@@ -121,8 +173,7 @@ npm run test:firebase
 ```
 
 - `npm test` runs the expiry and progress logic and the demo backend (vitest).
-- `npm run test:firebase` starts the Firebase Auth and Firestore emulators (needs Java) and runs two suites: attacks on the security rules (`firebase/rules.test.ts`), and the real Firebase backend acting as two people (`src/data/firebase/backend.firebase.test.ts`).
-- `npm run test:db` starts a throwaway local Postgres 16 and runs `supabase/tests/rls_test.sql` against the migration. That covers the privacy rules, invites, roles and chores, and needs `initdb`, `pg_ctl` and `psql` on the PATH.
+- `npm run test:firebase` starts the Firebase Auth and Firestore emulators (needs Java) and runs three suites: attacks on the security rules (`firebase/rules.test.ts`), the real Firebase backend acting as two people (`src/data/firebase/backend.firebase.test.ts`), and the morning reminder job with a pretend sender (`server/reminders.firebase.test.ts`).
 
 ## Layout
 
@@ -131,8 +182,10 @@ src/app/          screens (Expo Router)
 src/screens/      sign-in and first-home setup
 src/ui/           shared components, mascot and icons
 src/theme/        theme tokens and provider
-src/data/         backend interface, Firebase, Supabase and demo backends, app state
+src/data/         backend interface, Firebase and demo backends, app state
+src/lib/          dates, expiry, chores, upkeep and progress logic
 firebase/         Firestore security rules and their tests
-src/lib/          dates, expiry, chores and progress logic
-supabase/         Supabase migration and database tests
+api/              Vercel functions: the daily reminders and the test notification
+server/           the reminder digest, used by api/
+public/           web app manifest, icons and service worker
 ```

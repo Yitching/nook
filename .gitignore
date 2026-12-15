@@ -45,3 +45,9 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .firebase/
+
+# Firebase emulator logs
+*-debug.log
+
+# Vercel
+.vercel
