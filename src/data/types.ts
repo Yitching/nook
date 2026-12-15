@@ -71,6 +71,32 @@ export type ChoreCompletion = {
   completedOn: DateOnly;
 };
 
+/** One line on the home's shopping list. */
+export type ListItem = {
+  id: string;
+  name: string;
+  quantity: string | null;
+  checked: boolean;
+  addedBy: string;
+  checkedBy: string | null;
+};
+
+/** A repeating job (service the aircon) or a warranty with an end date. */
+export type UpkeepKind = 'task' | 'warranty';
+
+export type Upkeep = {
+  id: string;
+  homeId: string;
+  title: string;
+  kind: UpkeepKind;
+  /** Tasks only: null = a one-off. */
+  repeatEveryMonths: number | null;
+  /** When a task is next due, or when a warranty ends. null = a one-off task that's done. */
+  nextDue: DateOnly | null;
+  lastDone: DateOnly | null;
+  notes: string | null;
+};
+
 /** Everything the screens need about one home. */
 export type HomeSnapshot = {
   members: Member[];
@@ -80,6 +106,8 @@ export type HomeSnapshot = {
   chores: Chore[];
   /** Completions since the start of last month. */
   completions: ChoreCompletion[];
+  listItems: ListItem[];
+  upkeep: Upkeep[];
 };
 
 export type NewItem = {
@@ -96,6 +124,14 @@ export type NewChore = {
   assigneeId: string | null;
   points: number;
   repeatEveryDays: number | null;
+};
+
+export type NewUpkeep = {
+  title: string;
+  kind: UpkeepKind;
+  repeatEveryMonths: number | null;
+  nextDue: DateOnly | null;
+  notes: string | null;
 };
 
 export type ReminderSettings = Partial<Pick<Member, 'notifyExpiry' | 'notifyChores' | 'notifyUpkeep'>>;

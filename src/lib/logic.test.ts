@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, parseUserDate } from './dates';
+import { addDays, addMonths, daysBetween, parseUserDate } from './dates';
+import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
+import type { Upkeep } from '../data/types';
 import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
 import { monthStart, pointsByPerson, savedPercent, streak } from './progress';
 import { resolveFun, THEMES } from '../theme/tokens';
@@ -116,5 +118,40 @@ describe('themes', () => {
   it("lets a person's own choice win", () => {
     expect(resolveFun(THEMES.minimal, true)).toBe(true);
     expect(resolveFun(THEMES.sunny, false)).toBe(false);
+  });
+});
+
+describe('upkeep', () => {
+  const job = (over: Partial<Upkeep>): Upkeep => ({
+    id: 'u', homeId: 'h', title: 'Job', kind: 'task', repeatEveryMonths: null, nextDue: null, lastDone: null, notes: null, ...over,
+  });
+
+  it('adds months, keeping to the end of short months', () => {
+    expect(addMonths('2026-12-15', 3)).toBe('2027-03-15');
+    expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-12-15', -12)).toBe('2025-12-15');
+  });
+
+  it('moves repeating jobs on and finishes one-offs', () => {
+    expect(nextUpkeepDue(6, TODAY)).toBe('2027-06-12');
+    expect(nextUpkeepDue(null, TODAY)).toBeNull();
+    expect(repeatMonthsLabel(3)).toBe('Every 3 months');
+    expect(repeatMonthsLabel(12)).toBe('Every year');
+    expect(repeatMonthsLabel(24)).toBe('Every 2 years');
+  });
+
+  it('shows tasks two weeks ahead and overdue, warranties a month ahead', () => {
+    const list = [
+      job({ id: 'late', nextDue: addDays(TODAY, -2) }),
+      job({ id: 'soon', nextDue: addDays(TODAY, 10) }),
+      job({ id: 'later', nextDue: addDays(TODAY, 20) }),
+      job({ id: 'done', nextDue: null }),
+      job({ id: 'warranty', kind: 'warranty', nextDue: addDays(TODAY, 25) }),
+      job({ id: 'ended', kind: 'warranty', nextDue: addDays(TODAY, -1) }),
+    ];
+    expect(upkeepDueSoon(list, TODAY).map((d) => d.upkeep.id)).toEqual(['late', 'soon', 'warranty']);
+    expect(upkeepDueLabel(list[0], -2)).toBe('2 days overdue');
+    expect(upkeepDueLabel(list[4], 25)).toBe('Warranty ends in 25 days');
   });
 });

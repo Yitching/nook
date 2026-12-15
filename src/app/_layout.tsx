@@ -58,6 +58,7 @@ function Gate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add-chore" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="add-upkeep" options={{ presentation: 'modal' }} />
         <Stack.Screen name="homes" options={{ presentation: 'transparentModal', animation: 'fade' }} />
         <Stack.Screen name="appearance" />
       </Stack>

@@ -1,14 +1,16 @@
 import { Link } from 'expo-router';
 import { useMemo } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { homeProgress, stockRows, todaysChores } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ChoreLine } from '../../ui/ChoreLine';
-import { FoodFace, foodColor, Mascot } from '../../ui/art';
+import { FoodFace, foodColor, Icon, Mascot } from '../../ui/art';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
 import { Avatar, HomeSwitcherPill, StreakBadge, urgencyTone } from '../../ui/parts';
+import { UpkeepLine } from '../../ui/UpkeepLine';
+import { upkeepDueSoon } from '../../lib/upkeep';
 
 function greeting(hour: number) {
   if (hour < 12) return 'Good morning';
@@ -27,6 +29,8 @@ export default function TodayScreen() {
   const progress = useMemo(() => (snapshot && me ? homeProgress(snapshot, me, todayDate) : null), [snapshot, me, todayDate]);
   if (!snapshot || !me || !progress) return null;
 
+  const upkeepSoon = upkeepDueSoon(snapshot.upkeep, todayDate);
+  const toBuy = snapshot.listItems.filter((l) => !l.checked);
   const rescue = rows.filter((r) => r.bucket === 'expired' || r.bucket === 'soon');
   const soonest = rescue.slice(0, 3);
   const memberName = (id: string | null) =>
@@ -150,6 +154,40 @@ export default function TodayScreen() {
           )}
         </Card>
       </View>
+
+      {upkeepSoon.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <SectionTitle>Coming up at home</SectionTitle>
+          <Card>
+            {upkeepSoon.map(({ upkeep }, i) => (
+              <View key={upkeep.id}>
+                {i > 0 ? <Divider /> : null}
+                <UpkeepLine upkeep={upkeep} />
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
+
+      <Link href="/lists" asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel={`Shopping list, ${toBuy.length} to buy`}>
+          <Card>
+            <Row>
+              <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="cart" size={19} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt variant="heavy" size={15}>Shopping list</Txt>
+                <Txt size={12} color={c.muted} numberOfLines={1}>
+                  {toBuy.length === 0 ? 'Nothing to buy' : toBuy.slice(0, 4).map((l) => l.name).join(', ') + (toBuy.length > 4 ? '…' : '')}
+                </Txt>
+              </View>
+              {toBuy.length > 0 ? <Chip label={`${toBuy.length} to buy`} tone="soft" /> : null}
+              <Icon name="chevronRight" size={18} color={c.muted} />
+            </Row>
+          </Card>
+        </Pressable>
+      </Link>
     </Screen>
   );
 }

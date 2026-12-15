@@ -1,28 +1,33 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addDays, today, type DateOnly } from '../lib/dates';
+import { addDays, addMonths, today, type DateOnly } from '../lib/dates';
+import { nextUpkeepDue } from '../lib/upkeep';
 import { monthStart } from '../lib/progress';
-import { FriendlyError, type Backend, type SignInMethods } from './backend';
+import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
 import type {
   Chore,
   ChoreCompletion,
   HomeSnapshot,
   HomeSummary,
   Item,
+  ListItem,
   Location,
   NewChore,
   NewItem,
+  NewUpkeep,
   Profile,
   ReminderSettings,
   Role,
+  Upkeep,
 } from './types';
 
 /**
  * A backend that lives on the device, filled with sample data, so nook can be
- * tried without a Supabase project. It follows the same visibility rules as
- * the database: private items only show to their owner.
+ * tried without a server. It follows the same visibility rules as the real
+ * one: private items only show to their owner.
  */
 
-const STORAGE_KEY = 'nook-demo-v1';
+// Bumped when the shape of the saved data changes, so old demo data is replaced.
+const STORAGE_KEY = 'nook-demo-v2';
 const ME = 'u-you';
 
 type MembershipRow = {
@@ -45,6 +50,8 @@ type DemoState = {
   items: Item[];
   chores: Chore[];
   completions: (ChoreCompletion & { homeId: string; previousDue: DateOnly | null })[];
+  listItems: (ListItem & { homeId: string })[];
+  upkeep: Upkeep[];
 };
 
 let counter = 0;
@@ -125,6 +132,27 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     ...Array.from({ length: 4 }, (_, i) => done('c-recycling', 'u-dad', 15, i * 2 + 1)),
   ];
 
+  const line = (homeId: string, name: string, addedBy: string, quantity: string | null = null): ListItem & { homeId: string } => ({
+    id: newId('l'),
+    homeId,
+    name,
+    quantity,
+    checked: false,
+    addedBy,
+    checkedBy: null,
+  });
+  const job = (homeId: string, title: string, extra: Partial<Upkeep>): Upkeep => ({
+    id: newId('u'),
+    homeId,
+    title,
+    kind: 'task',
+    repeatEveryMonths: null,
+    nextDue: null,
+    lastDone: null,
+    notes: null,
+    ...extra,
+  });
+
   return {
     signedIn: true,
     profiles: {
@@ -163,11 +191,25 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     ],
     chores,
     completions,
+    listItems: [
+      line(family, 'Eggs', 'u-mum', '10'),
+      line(family, 'Bread', 'u-dad'),
+      line(family, 'Bananas', ME, '1 bunch'),
+      { ...line(family, 'Dish soap', 'u-mum'), checked: true, checkedBy: 'u-dad' },
+      line(alvin, 'Coffee beans', 'u-alvin'),
+    ],
+    upkeep: [
+      job(family, 'Service the aircon', { repeatEveryMonths: 3, nextDue: addDays(t, 5), lastDone: addMonths(addDays(t, 5), -3) }),
+      job(family, 'Change the water filter', { repeatEveryMonths: 6, nextDue: addDays(t, 40) }),
+      job(family, 'Fridge warranty', { kind: 'warranty', nextDue: addDays(t, 21), notes: 'Receipt is in the kitchen drawer.' }),
+      job(alvin, 'Washing machine warranty', { kind: 'warranty', nextDue: addMonths(t, 20) }),
+    ],
   };
 }
 
 export class DemoBackend implements Backend {
   readonly mode = 'demo' as const;
+  readonly notifications: DeviceNotifications | null = null;
   private state: DemoState | null = null;
   private listeners = new Set<() => void>();
 
@@ -352,7 +394,82 @@ export class DemoBackend implements Backend {
       completions: s.completions
         .filter((c) => c.homeId === homeId && c.completedOn >= since)
         .map(({ id, choreId, userId, points, completedOn }) => ({ id, choreId, userId, points, completedOn })),
+      listItems: s.listItems.filter((l) => l.homeId === homeId).map(({ homeId: _h, ...l }) => l),
+      upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u })),
     };
+  }
+
+  /** Demo data only changes on this device, so there is nothing to watch. */
+  watchHome(_homeId: string, _onChange: () => void) {
+    return () => {};
+  }
+
+  async addListItem(homeId: string, name: string, quantity: string | null) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const clean = name.trim().slice(0, 80);
+      if (!clean) throw new FriendlyError('Type what you need.');
+      s.listItems.push({ id: newId('l'), homeId, name: clean, quantity: quantity?.trim() || null, checked: false, addedBy: ME, checkedBy: null });
+    });
+  }
+
+  async setListItemChecked(homeId: string, listItemId: string, checked: boolean) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const line = s.listItems.find((l) => l.id === listItemId && l.homeId === homeId);
+      if (!line) throw new FriendlyError('That item is gone from the list.');
+      line.checked = checked;
+      line.checkedBy = checked ? ME : null;
+    });
+  }
+
+  async deleteListItem(homeId: string, listItemId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.listItems = s.listItems.filter((l) => !(l.id === listItemId && l.homeId === homeId));
+    });
+  }
+
+  async clearCheckedListItems(homeId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.listItems = s.listItems.filter((l) => !(l.homeId === homeId && l.checked));
+    });
+  }
+
+  async addUpkeep(homeId: string, input: NewUpkeep) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      s.upkeep.push({
+        id: newId('u'),
+        homeId,
+        title,
+        kind: input.kind,
+        repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        nextDue: input.nextDue,
+        lastDone: null,
+        notes: input.notes?.trim() || null,
+      });
+    });
+  }
+
+  async completeUpkeep(homeId: string, upkeepId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const job = s.upkeep.find((u) => u.id === upkeepId && u.homeId === homeId);
+      if (!job) throw new FriendlyError('That job is gone.');
+      job.lastDone = today();
+      job.nextDue = nextUpkeepDue(job.repeatEveryMonths, job.lastDone);
+    });
+  }
+
+  async deleteUpkeep(homeId: string, upkeepId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.upkeep = s.upkeep.filter((u) => !(u.id === upkeepId && u.homeId === homeId));
+    });
   }
 
   async addItem(homeId: string, input: NewItem) {

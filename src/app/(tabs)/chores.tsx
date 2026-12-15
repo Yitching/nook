@@ -10,6 +10,7 @@ import { Crown, Icon } from '../../ui/art';
 import { ChoreLine } from '../../ui/ChoreLine';
 import { Card, Chip, Divider, Message, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
 import { Avatar } from '../../ui/parts';
+import { UpkeepLine } from '../../ui/UpkeepLine';
 
 export default function ChoresScreen() {
   const { snapshot, me, act } = useNook();
@@ -24,6 +25,8 @@ export default function ChoresScreen() {
   const upcoming = snapshot.chores
     .filter((ch) => !dueIds.has(ch.id) && ch.nextDue && ch.nextDue > todayDate)
     .sort((a, b) => (a.nextDue! < b.nextDue! ? -1 : 1));
+  // Soonest first; finished one-offs and ended warranties last.
+  const upkeep = [...snapshot.upkeep].sort((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'));
   const name = (id: string | null) => (id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Anyone');
 
   return (
@@ -91,6 +94,34 @@ export default function ChoresScreen() {
         {snapshot.chores.length === 0 ? (
           <Message title="No chores yet" body="Add the jobs your home shares, like bins, plants and wiping down the fridge." />
         ) : null}
+
+        <View style={{ gap: 8 }}>
+          <SectionTitle
+            right={
+              <Link href="/add-upkeep" accessibilityLabel="Add upkeep or a warranty" style={{ paddingVertical: 4 }}>
+                <Txt variant="heavy" size={14} color={c.link}>Add</Txt>
+              </Link>
+            }
+          >
+            Upkeep & warranties
+          </SectionTitle>
+          <Card>
+            {upkeep.length === 0 ? (
+              <Row>
+                <Txt size={14} color={c.muted}>
+                  Bigger jobs that come round every few months, like servicing the aircon, and warranties you don’t want to miss.
+                </Txt>
+              </Row>
+            ) : (
+              upkeep.map((u, i) => (
+                <View key={u.id}>
+                  {i > 0 ? <Divider /> : null}
+                  <UpkeepLine upkeep={u} />
+                </View>
+              ))
+            )}
+          </Card>
+        </View>
       </Screen>
 
       <Link href="/add-chore" asChild>

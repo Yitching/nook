@@ -284,3 +284,57 @@ describe('chores', () => {
     await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/chores/plants'), { assigneeId: 'alice' }));
   });
 });
+
+describe('shopping list', () => {
+  const line = (over: Record<string, unknown> = {}) => ({
+    name: 'Milk', quantity: '2', checked: false, addedBy: 'bob', addedAt: serverTimestamp(), checkedBy: null, checkedAt: null, ...over,
+  });
+  it('members add, tick, untick and remove lines', async () => {
+    const d = bob();
+    await assertSucceeds(setDoc(doc(d, 'homes/h1/listItems/l1'), line()));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/listItems/l1'), { checked: true, checkedBy: 'alice', checkedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(d, 'homes/h1/listItems/l1'), { checked: false, checkedBy: null, checkedAt: null }));
+    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/listItems/l1')));
+  });
+  it('outsiders cannot read or add to the list', async () => {
+    await assertFails(getDocs(collection(eve(), 'homes/h1/listItems')));
+    await assertFails(setDoc(doc(eve(), 'homes/h1/listItems/l2'), line({ addedBy: 'eve' })));
+  });
+  it('you cannot add in someone else’s name or tick for them', async () => {
+    await assertFails(setDoc(doc(bob(), 'homes/h1/listItems/l3'), line({ addedBy: 'alice' })));
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/listItems/l4'), line()));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/listItems/l4'), { checked: true, checkedBy: 'alice', checkedAt: serverTimestamp() }));
+  });
+});
+
+describe('upkeep', () => {
+  const job = (over: Record<string, unknown> = {}) => ({
+    title: 'Service the aircon', kind: 'task', repeatEveryMonths: 3, nextDue: '2027-01-10', lastDone: null, notes: null, createdAt: serverTimestamp(), ...over,
+  });
+  it('members add and complete upkeep', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u1'), job()));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/upkeep/u1'), { lastDone: '2026-12-15', nextDue: '2027-03-15' }));
+  });
+  it('outsiders cannot see upkeep', async () => {
+    await assertFails(getDocs(collection(eve(), 'homes/h1/upkeep')));
+  });
+  it('warranties do not repeat, and fields are checked', async () => {
+    await assertFails(setDoc(doc(bob(), 'homes/h1/upkeep/u2'), job({ kind: 'warranty', repeatEveryMonths: 12 })));
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u3'), job({ title: 'Fridge warranty', kind: 'warranty', repeatEveryMonths: null })));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/upkeep/u4'), job({ nextDue: 'soon' })));
+  });
+});
+
+describe('notification devices', () => {
+  const device = { token: 'fcm-token', platform: 'web', timeZone: 'Asia/Singapore', updatedAt: serverTimestamp() };
+  it('you can register and remove your own devices', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'users/bob/devices/d1'), device));
+    await assertSucceeds(getDoc(doc(bob(), 'users/bob/devices/d1')));
+    await assertSucceeds(deleteDoc(doc(bob(), 'users/bob/devices/d1')));
+  });
+  it('nobody else can read or add your devices', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'users/bob/devices/d2'), device));
+    await assertFails(getDoc(doc(alice(), 'users/bob/devices/d2')));
+    await assertFails(setDoc(doc(alice(), 'users/bob/devices/d3'), device));
+  });
+});

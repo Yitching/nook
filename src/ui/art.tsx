@@ -106,6 +106,10 @@ export const ICONS = {
   bin: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   flame: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z',
   pencil: 'M4 20h4L19 9l-4-4L4 16z',
+  wrench: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
+  shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  cart: 'M3 4h2l2.4 11h11l2-8H6.2M9 20h.01M18 20h.01',
 } as const;
 
 export function Icon({ name, size = 22, color, strokeWidth = 2.2 }: { name: keyof typeof ICONS; size?: number; color?: string; strokeWidth?: number }) {

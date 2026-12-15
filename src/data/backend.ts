@@ -3,6 +3,7 @@ import type {
   HomeSummary,
   NewChore,
   NewItem,
+  NewUpkeep,
   Profile,
   ReminderSettings,
 } from './types';
@@ -10,7 +11,6 @@ import type {
 /** How people sign in. Each backend offers one of these. */
 export type SignInMethods =
   | { kind: 'demo'; start(): Promise<void> }
-  | { kind: 'email-code'; sendCode(email: string): Promise<void>; verifyCode(email: string, code: string): Promise<void> }
   | {
       kind: 'password';
       signIn(email: string, password: string): Promise<void>;
@@ -18,13 +18,27 @@ export type SignInMethods =
       sendPasswordReset(email: string): Promise<void>;
     };
 
+/** Push notifications on this device, where the backend and device support them. */
+export interface DeviceNotifications {
+  /** Whether this device can get notifications from nook at all, and if not, why. */
+  availability(): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Whether this device is currently signed up for notifications. */
+  isEnabled(): Promise<boolean>;
+  /** Asks permission if needed, then signs this device up. */
+  enable(): Promise<void>;
+  disable(): Promise<void>;
+  /** Sends a notification to this person's devices right away. */
+  sendTest(): Promise<void>;
+}
+
 /**
  * Everything the app asks of its data source. The demo backend keeps data on
- * the device with sample content; Firebase and Supabase are the real thing.
+ * the device with sample content; Firebase is the real thing.
  */
 export interface Backend {
-  readonly mode: 'demo' | 'supabase' | 'firebase';
+  readonly mode: 'demo' | 'firebase';
   readonly signIn: SignInMethods;
+  readonly notifications: DeviceNotifications | null;
 
   currentUserId(): Promise<string | null>;
   onAuthChange(listener: () => void): () => void;
@@ -48,6 +62,19 @@ export interface Backend {
   addChore(homeId: string, chore: NewChore): Promise<void>;
   completeChore(homeId: string, choreId: string): Promise<void>;
   uncompleteChore(homeId: string, completionId: string): Promise<void>;
+
+  addListItem(homeId: string, name: string, quantity: string | null): Promise<void>;
+  setListItemChecked(homeId: string, listItemId: string, checked: boolean): Promise<void>;
+  deleteListItem(homeId: string, listItemId: string): Promise<void>;
+  clearCheckedListItems(homeId: string): Promise<void>;
+
+  addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
+  /** Marks a task done today and moves it to its next date. */
+  completeUpkeep(homeId: string, upkeepId: string): Promise<void>;
+  deleteUpkeep(homeId: string, upkeepId: string): Promise<void>;
+
+  /** Calls onChange when anything in the home changes, including on other devices. Returns an unsubscribe function. */
+  watchHome(homeId: string, onChange: () => void): () => void;
 }
 
 /** Errors meant to be shown to the person as they are. */

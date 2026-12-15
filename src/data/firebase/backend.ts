@@ -18,6 +18,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -27,26 +28,32 @@ import {
   where,
   writeBatch,
   type DocumentData,
+  type DocumentReference,
   type Firestore,
+  type Query,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
 import { monthStart } from '../../lib/progress';
 import { randomInts } from '../../lib/random';
+import { nextUpkeepDue } from '../../lib/upkeep';
 import { isThemeKey } from '../../theme/tokens';
-import { FriendlyError, type Backend, type SignInMethods } from '../backend';
+import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
   Chore,
   ChoreCompletion,
   HomeSnapshot,
   HomeSummary,
   Item,
+  ListItem,
   Location,
   Member,
   NewChore,
   NewItem,
+  NewUpkeep,
   Profile,
   ReminderSettings,
+  Upkeep,
 } from '../types';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -119,12 +126,14 @@ type HomeDoc = { name: string; memberIds: string[]; ownerIds: string[] };
 
 export class FirebaseBackend implements Backend {
   readonly mode = 'firebase' as const;
+  readonly notifications: DeviceNotifications | null;
   private auth: Auth;
   private db: Firestore;
 
-  constructor({ auth, db }: { auth: Auth; db: Firestore }) {
+  constructor({ auth, db, notifications }: { auth: Auth; db: Firestore; notifications?: DeviceNotifications | null }) {
     this.auth = auth;
     this.db = db;
+    this.notifications = notifications ?? null;
   }
 
   readonly signIn: SignInMethods = {
@@ -384,31 +393,47 @@ export class FirebaseBackend implements Backend {
 
   // ---- one home ----------------------------------------------------------------
 
+  /** The queries behind one home's snapshot, shared by loadHome and watchHome. */
+  private homeQueries(homeId: string) {
+    const me = this.me();
+    const thisMonth = monthStart(today());
+    const month = thisMonth.slice(0, 7);
+    const since = monthStart(addDays(thisMonth, -1));
+    const sub = (name: string) => collection(this.db, 'homes', homeId, name);
+    const items = sub('items');
+    const shared = where('visibility', '==', 'shared');
+    const mine = [where('ownerId', '==', me), where('visibility', '==', 'private')] as const;
+    // The rules only let you read shared items and your own private ones, so
+    // each query says which it is asking for. Equality filters only, so no
+    // extra indexes are needed.
+    return {
+      members: sub('members') as Query,
+      locations: query(sub('locations'), orderBy('sort')),
+      items: [
+        query(items, shared, where('status', '==', 'active')),
+        query(items, shared, where('finishedMonth', '==', month)),
+        query(items, ...mine, where('status', '==', 'active')),
+        query(items, ...mine, where('finishedMonth', '==', month)),
+      ],
+      chores: query(sub('chores'), orderBy('createdAt')),
+      completions: query(sub('completions'), where('completedOn', '>=', since)),
+      listItems: query(sub('listItems'), orderBy('addedAt')),
+      upkeep: query(sub('upkeep'), orderBy('createdAt')),
+    };
+  }
+
   loadHome(homeId: string): Promise<HomeSnapshot> {
     return this.wrap(async () => {
-      const me = this.me();
-      const thisMonth = monthStart(today());
-      const month = thisMonth.slice(0, 7);
-      const since = monthStart(addDays(thisMonth, -1));
-      const items = collection(this.db, 'homes', homeId, 'items');
-      const shared = where('visibility', '==', 'shared');
-      const mine = [where('ownerId', '==', me), where('visibility', '==', 'private')] as const;
-
-      // The rules only let you read shared items and your own private ones, so
-      // each query says which it is asking for. Equality filters only, so no
-      // extra indexes are needed.
-      const [home, members, locations, itemSnaps, chores, completions] = await Promise.all([
+      const q = this.homeQueries(homeId);
+      const [home, members, locations, itemSnaps, chores, completions, listItems, upkeep] = await Promise.all([
         this.readHome(homeId),
-        getDocs(collection(this.db, 'homes', homeId, 'members')),
-        getDocs(query(collection(this.db, 'homes', homeId, 'locations'), orderBy('sort'))),
-        Promise.all([
-          getDocs(query(items, shared, where('status', '==', 'active'))),
-          getDocs(query(items, shared, where('finishedMonth', '==', month))),
-          getDocs(query(items, ...mine, where('status', '==', 'active'))),
-          getDocs(query(items, ...mine, where('finishedMonth', '==', month))),
-        ]),
-        getDocs(query(collection(this.db, 'homes', homeId, 'chores'), orderBy('createdAt'))),
-        getDocs(query(collection(this.db, 'homes', homeId, 'completions'), where('completedOn', '>=', since))),
+        getDocs(q.members),
+        getDocs(q.locations),
+        Promise.all(q.items.map((i) => getDocs(i))),
+        getDocs(q.chores),
+        getDocs(q.completions),
+        getDocs(q.listItems),
+        getDocs(q.upkeep),
       ]);
 
       const memberDocs = new Map(members.docs.map((m) => [m.id, m.data()]));
@@ -444,8 +469,144 @@ export class FirebaseBackend implements Backend {
           const r = c.data();
           return { id: c.id, choreId: r.choreId, userId: r.userId, points: r.points, completedOn: r.completedOn };
         }),
+        listItems: listItems.docs.map((l): ListItem => {
+          const r = l.data();
+          return {
+            id: l.id,
+            name: r.name,
+            quantity: r.quantity ?? null,
+            checked: r.checked === true,
+            addedBy: r.addedBy,
+            checkedBy: r.checkedBy ?? null,
+          };
+        }),
+        upkeep: upkeep.docs.map((u): Upkeep => {
+          const r = u.data();
+          return {
+            id: u.id,
+            homeId,
+            title: r.title,
+            kind: r.kind,
+            repeatEveryMonths: r.repeatEveryMonths ?? null,
+            nextDue: r.nextDue ?? null,
+            lastDone: r.lastDone ?? null,
+            notes: r.notes ?? null,
+          };
+        }),
       };
     });
+  }
+
+  watchHome(homeId: string, onChange: () => void): () => void {
+    if (!this.auth.currentUser) return () => {};
+    const q = this.homeQueries(homeId);
+    const targets: (Query | DocumentReference)[] = [
+      this.home(homeId),
+      q.members,
+      q.locations,
+      ...q.items,
+      q.chores,
+      q.completions,
+      q.listItems,
+      q.upkeep,
+    ];
+    // Each listener reports the current state straight away; only later
+    // reports are changes.
+    const unsubscribes = targets.map((target) => {
+      let first = true;
+      const next = () => {
+        if (first) {
+          first = false;
+          return;
+        }
+        onChange();
+      };
+      // After leaving a home the listeners lose access; that's expected.
+      const ignore = () => {};
+      return target.type === 'document'
+        ? onSnapshot(target as DocumentReference, next, ignore)
+        : onSnapshot(target as Query, next, ignore);
+    });
+    return () => unsubscribes.forEach((u) => u());
+  }
+
+  // ---- shopping list -----------------------------------------------------------
+
+  addListItem(homeId: string, name: string, quantity: string | null) {
+    return this.wrap(async () => {
+      const clean = name.trim().slice(0, 80);
+      if (!clean) throw new FriendlyError('Type what you need.');
+      await addDoc(collection(this.db, 'homes', homeId, 'listItems'), {
+        name: clean,
+        quantity: quantity?.trim().slice(0, 30) || null,
+        checked: false,
+        addedBy: this.me(),
+        addedAt: serverTimestamp(),
+        checkedBy: null,
+        checkedAt: null,
+      });
+    });
+  }
+
+  setListItemChecked(homeId: string, listItemId: string, checked: boolean) {
+    return this.wrap(async () => {
+      await updateDoc(
+        doc(this.db, 'homes', homeId, 'listItems', listItemId),
+        checked
+          ? { checked: true, checkedBy: this.me(), checkedAt: serverTimestamp() }
+          : { checked: false, checkedBy: null, checkedAt: null },
+      );
+    });
+  }
+
+  deleteListItem(homeId: string, listItemId: string) {
+    return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'listItems', listItemId)));
+  }
+
+  clearCheckedListItems(homeId: string) {
+    return this.wrap(async () => {
+      const checked = await getDocs(query(collection(this.db, 'homes', homeId, 'listItems'), where('checked', '==', true)));
+      // A batch holds up to 500 writes.
+      for (let i = 0; i < checked.docs.length; i += 450) {
+        const batch = writeBatch(this.db);
+        checked.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    });
+  }
+
+  // ---- upkeep and warranties -----------------------------------------------------
+
+  addUpkeep(homeId: string, input: NewUpkeep) {
+    return this.wrap(async () => {
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      await addDoc(collection(this.db, 'homes', homeId, 'upkeep'), {
+        title,
+        kind: input.kind,
+        repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        nextDue: input.nextDue,
+        lastDone: null,
+        notes: input.notes?.trim().slice(0, 500) || null,
+        createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  completeUpkeep(homeId: string, upkeepId: string) {
+    return this.wrap(async () => {
+      const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeepId);
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new FriendlyError('That job is gone.');
+        const done = today();
+        tx.update(ref, { lastDone: done, nextDue: nextUpkeepDue(snap.data().repeatEveryMonths ?? null, done) });
+      });
+    });
+  }
+
+  deleteUpkeep(homeId: string, upkeepId: string) {
+    return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'upkeep', upkeepId)));
   }
 
   addItem(homeId: string, input: NewItem) {

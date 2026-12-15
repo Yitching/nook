@@ -2,6 +2,7 @@ import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addMonths, today } from '../../lib/dates';
 import { FriendlyError } from '../backend';
 import { homeProgress, stockRows, todaysChores } from '../derive';
 import { FirebaseBackend, normaliseInviteCode } from './backend';
@@ -134,6 +135,39 @@ describe('Firebase backend', () => {
     await bob.backend.updateMyReminders(homeId, { notifyChores: false });
     const me = (await bob.backend.loadHome(homeId)).members.find((m) => m.userId === bob.auth.currentUser!.uid)!;
     expect(me).toMatchObject({ notifyChores: false, notifyExpiry: true });
+  });
+
+  it('shares the shopping list, live', async () => {
+    const changes: number[] = [];
+    const stop = alice.backend.watchHome(homeId, () => changes.push(Date.now()));
+    await bob.backend.addListItem(homeId, 'Eggs', '10');
+    let list = (await alice.backend.loadHome(homeId)).listItems;
+    expect(list).toEqual([expect.objectContaining({ name: 'Eggs', quantity: '10', checked: false, addedBy: bob.auth.currentUser!.uid })]);
+    await alice.backend.setListItemChecked(homeId, list[0].id, true);
+    list = (await bob.backend.loadHome(homeId)).listItems;
+    expect(list[0]).toMatchObject({ checked: true, checkedBy: alice.auth.currentUser!.uid });
+    await bob.backend.clearCheckedListItems(homeId);
+    expect((await alice.backend.loadHome(homeId)).listItems).toEqual([]);
+    // Bob's changes reached Alice's listener.
+    await new Promise((r) => setTimeout(r, 300));
+    stop();
+    expect(changes.length).toBeGreaterThan(0);
+  });
+
+  it('tracks upkeep and warranties', async () => {
+    await alice.backend.addUpkeep(homeId, { title: 'Service the aircon', kind: 'task', repeatEveryMonths: 3, nextDue: '2026-12-01', notes: null });
+    await alice.backend.addUpkeep(homeId, { title: 'Fridge warranty', kind: 'warranty', repeatEveryMonths: 6, nextDue: '2027-06-30', notes: 'In the drawer' });
+    let upkeep = (await bob.backend.loadHome(homeId)).upkeep;
+    expect(upkeep.map((u) => [u.title, u.kind, u.repeatEveryMonths])).toEqual([
+      ['Service the aircon', 'task', 3],
+      ['Fridge warranty', 'warranty', null],
+    ]);
+    await bob.backend.completeUpkeep(homeId, upkeep[0].id);
+    upkeep = (await alice.backend.loadHome(homeId)).upkeep;
+    expect(upkeep[0].lastDone).toBe(today());
+    expect(upkeep[0].nextDue).toBe(addMonths(today(), 3));
+    await alice.backend.deleteUpkeep(homeId, upkeep[1].id);
+    expect((await alice.backend.loadHome(homeId)).upkeep).toHaveLength(1);
   });
 
   it('only owners rename; the last owner can’t leave others behind', async () => {

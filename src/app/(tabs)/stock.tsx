@@ -6,7 +6,7 @@ import { useNook } from '../../data/NookProvider';
 import { formatDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../ui/art';
-import { Button, Card, Divider, Field, Message, Pill, Screen, Txt } from '../../ui/kit';
+import { Button, Card, Divider, Field, Message, Pill, Screen, Toggle, Txt } from '../../ui/kit';
 import { describeItem, ItemRow } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
 
@@ -23,8 +23,14 @@ export default function StockScreen() {
   const c = theme.colors;
   const [location, setLocation] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<StockRow | null>(null);
+  const [picked, setPickedRow] = useState<StockRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // The list is shared, so private things don't go on it unless you say so.
+  const [addToList, setAddToList] = useState(true);
+  const setPicked = (row: StockRow | null) => {
+    setPickedRow(row);
+    if (row) setAddToList(row.item.visibility === 'shared');
+  };
 
   const rows = useMemo(() => (snapshot ? stockRows(snapshot, today()) : []), [snapshot]);
   if (!snapshot) return null;
@@ -35,7 +41,13 @@ export default function StockScreen() {
     if (!picked) return;
     setBusy(true);
     try {
-      await act((b) => (how === 'delete' ? b.deleteItem(picked.item.homeId, picked.item.id) : b.finishItem(picked.item.homeId, picked.item.id, how)));
+      const { homeId, id, name } = picked.item;
+      const alreadyListed = snapshot.listItems.some((l) => !l.checked && l.name.trim().toLowerCase() === name.trim().toLowerCase());
+      await act(async (b) => {
+        if (how === 'delete') return b.deleteItem(homeId, id);
+        await b.finishItem(homeId, id, how);
+        if (addToList && !alreadyListed) await b.addListItem(homeId, name, null);
+      });
       setPicked(null);
     } finally {
       setBusy(false);
@@ -113,6 +125,13 @@ export default function StockScreen() {
               {picked.useBy ? ` · use by ${formatDay(picked.useBy)}` : ''}
               {picked.item.visibility === 'private' ? ' · only you can see this' : ''}
             </Txt>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Txt variant="heavy" size={15}>Add to the shopping list</Txt>
+                {picked.item.visibility === 'private' ? <Txt size={12} color={c.muted}>Everyone in the home sees the list.</Txt> : null}
+              </View>
+              <Toggle label="Add to the shopping list" value={addToList} onChange={setAddToList} />
+            </View>
             <Button label="Used it up" busy={busy} onPress={() => finish('used')} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Button kind="quiet" label="It went in the bin" onPress={() => finish('binned')} />

@@ -46,8 +46,6 @@ export function SignIn() {
           </Txt>
           <Button label="Continue to the demo" busy={busy} onPress={() => run(async () => { await method.start(); await refresh(); })} />
         </View>
-      ) : method.kind === 'email-code' ? (
-        <EmailCodeForm {...form} method={method} />
       ) : (
         <PasswordForm {...form} method={method} />
       )}
@@ -63,39 +61,6 @@ type FormProps<K extends SignInMethods['kind']> = {
   refresh(): Promise<void>;
   clearError(): void;
 };
-
-function EmailCodeForm({ method, busy, run, refresh, clearError }: FormProps<'email-code'>) {
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
-
-  if (!sent) {
-    return (
-      <View style={{ gap: 12 }}>
-        <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="you@example.com" />
-        <Button
-          label="Send me a sign-in code"
-          busy={busy}
-          disabled={!email.includes('@')}
-          onPress={() => run(async () => { await method.sendCode(email); setSent(true); })}
-        />
-      </View>
-    );
-  }
-  return (
-    <View style={{ gap: 12 }}>
-      <Txt size={15}>We emailed a code to {email}. Enter it here.</Txt>
-      <Field label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" maxLength={8} placeholder="123456" />
-      <Button
-        label="Sign in"
-        busy={busy}
-        disabled={code.trim().length < 6}
-        onPress={() => run(async () => { await method.verifyCode(email, code); await refresh(); })}
-      />
-      <Button kind="quiet" label="Use a different email" onPress={() => { setSent(false); setCode(''); clearError(); }} />
-    </View>
-  );
-}
 
 function PasswordForm({ method, busy, run, refresh, clearError }: FormProps<'password'>) {
   const { theme } = useTheme();

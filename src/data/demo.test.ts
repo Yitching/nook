@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemoBackend } from './demo';
 import { homeProgress, stockRows, todaysChores } from './derive';
-import { today } from '../lib/dates';
+import { addMonths, today } from '../lib/dates';
 
 // vi.mock is hoisted above the imports.
 vi.mock('@react-native-async-storage/async-storage', () => {
@@ -101,5 +101,33 @@ describe('today helpers on the sample data', () => {
     expect(rows[0].item.name).toBe('Leftover curry');
     expect(rows[0].bucket).toBe('expired');
     expect(rows.find((r) => r.item.name === 'Fresh milk')?.label).toBe('1 day');
+  });
+
+  it('keeps a shopping list per home', async () => {
+    await demo.addListItem('h-family', '  Milk ', '2');
+    let list = (await demo.loadHome('h-family')).listItems;
+    const milk = list.find((l) => l.name === 'Milk')!;
+    expect(milk).toMatchObject({ quantity: '2', checked: false, addedBy: 'u-you' });
+    expect((await demo.loadHome('h-alvin')).listItems.some((l) => l.name === 'Milk')).toBe(false);
+
+    await demo.setListItemChecked('h-family', milk.id, true);
+    list = (await demo.loadHome('h-family')).listItems;
+    expect(list.find((l) => l.id === milk.id)).toMatchObject({ checked: true, checkedBy: 'u-you' });
+
+    await demo.clearCheckedListItems('h-family');
+    list = (await demo.loadHome('h-family')).listItems;
+    expect(list.some((l) => l.checked)).toBe(false);
+    expect(list.length).toBeGreaterThan(0);
+  });
+
+  it('tracks upkeep and moves a repeating job on when done', async () => {
+    await demo.addUpkeep('h-family', { title: 'Descale the kettle', kind: 'task', repeatEveryMonths: 2, nextDue: today(), notes: null });
+    let job = (await demo.loadHome('h-family')).upkeep.find((u) => u.title === 'Descale the kettle')!;
+    await demo.completeUpkeep('h-family', job.id);
+    job = (await demo.loadHome('h-family')).upkeep.find((u) => u.id === job.id)!;
+    expect(job.lastDone).toBe(today());
+    expect(job.nextDue).toBe(addMonths(today(), 2));
+    await demo.deleteUpkeep('h-family', job.id);
+    expect((await demo.loadHome('h-family')).upkeep.some((u) => u.id === job.id)).toBe(false);
   });
 });

@@ -23,6 +23,17 @@ export function addDays(d: DateOnly, days: number): DateOnly {
 }
 
 /** Whole days from `from` to `to` (negative if `to` is earlier). */
+/** Same day of the month, n months on; clamps to the month's last day (31 Jan + 1 month = 28 or 29 Feb). */
+export function addMonths(d: DateOnly, months: number): DateOnly {
+  const date = parse(d);
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+  return toDateOnly(date);
+}
+
 export function daysBetween(from: DateOnly, to: DateOnly): number {
   const ms = parse(to).getTime() - parse(from).getTime();
   return Math.round(ms / 86_400_000);

@@ -91,6 +91,21 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
     return backend.onAuthChange(() => load());
   }, [backend, load]);
 
+  // Live updates: when anyone in the home changes something, reload shortly
+  // after. A burst of changes (ticking off a whole list) reloads once.
+  useEffect(() => {
+    if (status !== 'ready' || !activeId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = backend.watchHome(activeId, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => load(activeId), 400);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      stop();
+    };
+  }, [backend, status, activeId, load]);
+
   const setActiveHome = useCallback(
     async (id: string) => {
       await AsyncStorage.setItem(ACTIVE_HOME_KEY, id);

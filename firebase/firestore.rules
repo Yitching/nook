@@ -18,6 +18,9 @@ rules_version = '2';
 //   homes/{homeId}/items/{id}
 //   homes/{homeId}/chores/{id}
 //   homes/{homeId}/completions/{id}
+//   homes/{homeId}/listItems/{id}    the shopping list
+//   homes/{homeId}/upkeep/{id}       upkeep jobs and warranties
+//   users/{uid}/devices/{id}         where to send your notifications
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -58,6 +61,19 @@ service cloud.firestore {
       allow read: if signedIn() && me() == userId;
       allow create, update: if signedIn() && me() == userId && validProfile(data());
       allow delete: if false;
+
+      // Push notification tokens for your devices. Only you, and the server's
+      // reminder job (which bypasses these rules), can see them.
+      match /devices/{deviceId} {
+        allow read, delete: if signedIn() && me() == userId;
+        allow create, update: if signedIn() && me() == userId
+          && data().keys().hasOnly(['token', 'platform', 'timeZone', 'updatedAt'])
+          && data().keys().hasAll(['token', 'platform', 'timeZone', 'updatedAt'])
+          && data().token is string && data().token.size() > 0 && data().token.size() <= 4096
+          && data().platform in ['web']
+          && data().timeZone is string && data().timeZone.size() <= 64
+          && data().updatedAt == request.time;
+      }
     }
 
     // ---- invites -----------------------------------------------------------
@@ -296,6 +312,51 @@ service cloud.firestore {
         allow update: if false;
         // You can only undo your own.
         allow delete: if isMember(h) && resource.data.userId == me();
+      }
+
+      // ---- shopping list ------------------------------------------------------
+
+      function validListItem(l) {
+        return l.keys().hasOnly(['name', 'quantity', 'checked', 'addedBy', 'addedAt', 'checkedBy', 'checkedAt'])
+          && l.keys().hasAll(['name', 'quantity', 'checked', 'addedBy', 'addedAt', 'checkedBy', 'checkedAt'])
+          && isName(l.name, 80)
+          && (l.quantity == null || (l.quantity is string && l.quantity.size() <= 30))
+          && l.checked is bool
+          // Ticked by you, now; or not ticked.
+          && ((l.checked == false && l.checkedBy == null && l.checkedAt == null)
+            || (l.checked == true && l.checkedBy is string && l.checkedAt is timestamp));
+      }
+
+      match /listItems/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validListItem(data())
+          && data().addedBy == me() && data().addedAt == request.time && data().checked == false;
+        allow update: if isMember(h) && validListItem(data())
+          && !changed().hasAny(['addedBy', 'addedAt'])
+          && (!changed().hasAny(['checked', 'checkedBy', 'checkedAt'])
+            || data().checked == false
+            || (data().checkedBy == me() && data().checkedAt == request.time));
+        allow delete: if isMember(h);
+      }
+
+      // ---- upkeep and warranties ----------------------------------------------
+
+      function validUpkeep(u) {
+        return u.keys().hasOnly(['title', 'kind', 'repeatEveryMonths', 'nextDue', 'lastDone', 'notes', 'createdAt'])
+          && u.keys().hasAll(['title', 'kind', 'repeatEveryMonths', 'nextDue', 'lastDone', 'notes', 'createdAt'])
+          && isName(u.title, 80)
+          && u.kind in ['task', 'warranty']
+          && (u.repeatEveryMonths == null || (u.kind == 'task' && isIntIn(u.repeatEveryMonths, 1, 120)))
+          && isDateOrNull(u.nextDue)
+          && isDateOrNull(u.lastDone)
+          && (u.notes == null || (u.notes is string && u.notes.size() <= 500));
+      }
+
+      match /upkeep/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validUpkeep(data()) && data().createdAt == request.time;
+        allow update: if isMember(h) && validUpkeep(data()) && !changed().hasAny(['createdAt']);
+        allow delete: if isMember(h);
       }
     }
   }
