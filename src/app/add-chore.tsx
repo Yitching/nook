@@ -3,17 +3,19 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { addDays, formatDay, parseUserDate, today } from '../lib/dates';
+import { CHORE_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { RepeatPicker } from '../ui/RepeatPicker';
 
 const REPEATS = [
-  { label: 'Once', days: null },
-  { label: 'Daily', days: 1 },
-  { label: 'Every 3 days', days: 3 },
-  { label: 'Weekly', days: 7 },
-  { label: 'Fortnightly', days: 14 },
-  { label: 'Monthly', days: 30 },
+  { label: 'Once', value: null },
+  { label: 'Daily', value: 1 },
+  { label: 'Every 3 days', value: 3 },
+  { label: 'Weekly', value: 7 },
+  { label: 'Fortnightly', value: 14 },
+  { label: 'Monthly', value: 30 },
 ];
 const POINTS = [5, 10, 15, 20];
 
@@ -29,7 +31,7 @@ export default function AddChoreScreen() {
   const [assignee, setAssignee] = useState<string | null>(
     editing ? (snapshot?.members.some((m) => m.userId === editing.assigneeId) ? editing.assigneeId : null) : me,
   );
-  const [repeat, setRepeat] = useState<number | null>(editing ? editing.repeatEveryDays : 7);
+  const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryDays : 7);
   const [points, setPoints] = useState(editing?.points ?? 10);
   const [dateText, setDateText] = useState(editing?.nextDue ? formatDay(editing.nextDue) : '');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -52,7 +54,8 @@ export default function AddChoreScreen() {
       setBusy(false);
     }
   };
-  const save = () => {
+  const save = async () => {
+    if (repeat === undefined) return;
     const details = { title, assigneeId: assignee, points, repeatEveryDays: repeat };
     // A finished one-off that now repeats comes round again after one interval.
     const nextDue = date ?? (repeat ? addDays(today(), repeat) : null);
@@ -94,14 +97,7 @@ export default function AddChoreScreen() {
         </View>
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Txt variant="heavy" size={14}>How often</Txt>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {REPEATS.map((r) => (
-            <Pill key={r.label} compact label={r.label} selected={repeat === r.days} onPress={() => setRepeat(r.days)} />
-          ))}
-        </View>
-      </View>
+      <RepeatPicker presets={REPEATS} units={CHORE_REPEAT.units} max={CHORE_REPEAT.max} value={repeat} onChange={setRepeat} />
 
       {editing ? (
         <View style={{ gap: 6 }}>
@@ -123,7 +119,7 @@ export default function AddChoreScreen() {
       </View>
 
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} disabled={!title.trim() || dateBad} onPress={save} />
+      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} disabled={!title.trim() || dateBad || repeat === undefined} onPress={save} />
       {editing ? (
         <Button
           kind="danger"

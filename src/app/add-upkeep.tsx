@@ -4,16 +4,18 @@ import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import type { UpkeepKind } from '../data/types';
 import { addMonths, formatDay, parseUserDate, today } from '../lib/dates';
+import { UPKEEP_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { RepeatPicker } from '../ui/RepeatPicker';
 
 const REPEATS = [
-  { label: 'Once', months: null },
-  { label: 'Every month', months: 1 },
-  { label: 'Every 3 months', months: 3 },
-  { label: 'Every 6 months', months: 6 },
-  { label: 'Every year', months: 12 },
+  { label: 'Once', value: null },
+  { label: 'Every month', value: 1 },
+  { label: 'Every 3 months', value: 3 },
+  { label: 'Every 6 months', value: 6 },
+  { label: 'Every year', value: 12 },
 ];
 
 /** Adds an upkeep job or warranty, or edits one when opened with ?id=. */
@@ -25,7 +27,7 @@ export default function AddUpkeepScreen() {
   const [editing] = useState(() => snapshot?.upkeep.find((u) => u.id === id) ?? null);
   const [kind, setKind] = useState<UpkeepKind>(editing?.kind ?? 'task');
   const [title, setTitle] = useState(editing?.title ?? '');
-  const [repeat, setRepeat] = useState<number | null>(editing ? editing.repeatEveryMonths : 3);
+  const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryMonths : 3);
   const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [busy, setBusy] = useState(false);
@@ -39,15 +41,18 @@ export default function AddUpkeepScreen() {
 
   const switchKind = (next: UpkeepKind) => {
     setKind(next);
+    // The picker is hidden for warranties; don't bring back a half-typed number.
+    setRepeat((r) => (r === undefined ? 3 : r));
     // Warranties usually run a year or more from today; jobs are often due now.
     setDateText(formatDay(next === 'warranty' ? addMonths(today(), 12) : today()));
   };
 
   const save = async () => {
+    const repeatEveryMonths = warranty ? null : repeat;
+    if (repeatEveryMonths === undefined) return;
     setBusy(true);
     setError(null);
     try {
-      const repeatEveryMonths = warranty ? null : repeat;
       // A finished one-off that now repeats comes round again after one interval.
       const nextDue = date ?? (repeatEveryMonths ? addMonths(today(), repeatEveryMonths) : null);
       const details = { title, kind, repeatEveryMonths, nextDue, notes: notes || null };
@@ -97,14 +102,7 @@ export default function AddUpkeepScreen() {
       />
 
       {!warranty ? (
-        <View style={{ gap: 8 }}>
-          <Txt variant="heavy" size={14}>How often</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {REPEATS.map((r) => (
-              <Pill key={r.label} compact label={r.label} selected={repeat === r.months} onPress={() => setRepeat(r.months)} />
-            ))}
-          </View>
-        </View>
+        <RepeatPicker presets={REPEATS} units={UPKEEP_REPEAT.units} max={UPKEEP_REPEAT.max} value={repeat} onChange={setRepeat} />
       ) : null}
 
       <View style={{ gap: 4 }}>
@@ -128,7 +126,7 @@ export default function AddUpkeepScreen() {
       />
 
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} disabled={!title.trim() || dateBad} onPress={save} />
+      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} disabled={!title.trim() || dateBad || (!warranty && repeat === undefined)} onPress={save} />
     </Screen>
   );
 }
