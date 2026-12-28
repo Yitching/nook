@@ -275,11 +275,11 @@ export function Screen({ children, scroll = true, padBottom = 96 }: { children: 
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
-  // On a page zoomed right in, whatever is on the right goes underneath.
-  const narrow = useWindowDimensions().width < 250;
+  // A long heading may take two lines. When even that's too tight, what's on the right goes underneath.
+  const long = typeof children === 'string' && children.length > 12;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: narrow ? 'wrap' : 'nowrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: right ? 44 : undefined }}>
-      <Txt variant="head" size={19} accessibilityRole="header" aria-level={2} style={{ flexShrink: 1 }}>{children}</Txt>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: right ? 44 : undefined }}>
+      <Txt variant="head" size={19} accessibilityRole="header" aria-level={2} style={{ flexGrow: 1, flexShrink: 1, flexBasis: long ? 160 : 'auto' }}>{children}</Txt>
       {right}
     </View>
   );
