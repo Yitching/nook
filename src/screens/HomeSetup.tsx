@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { Mascot } from '../ui/art';
@@ -8,13 +8,20 @@ import { Button, Card, Field, Screen, Txt } from '../ui/kit';
 /** Create a home or join one. Used on first launch and from the home switcher. */
 export function HomeForms({ onDone }: { onDone?: (homeId: string) => void }) {
   const { backend, setActiveHome } = useNook();
-  const { theme } = useTheme();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ kind: 'create' | 'join'; text: string } | null>(null);
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const codeField = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const run = async (kind: 'create' | 'join', fn: () => Promise<string>) => {
+  const run = async (kind: 'create' | 'join', missing: string | null, fn: () => Promise<string>) => {
+    const field = kind === 'create' ? nameField : codeField;
+    if (missing) {
+      setError({ kind, text: missing });
+      field.current?.focus();
+      return;
+    }
     setBusy(kind);
     setError(null);
     try {
@@ -22,7 +29,8 @@ export function HomeForms({ onDone }: { onDone?: (homeId: string) => void }) {
       await setActiveHome(id);
       onDone?.(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
+      setError({ kind, text: e instanceof Error ? e.message : 'Something went wrong.' });
+      field.current?.focus();
     } finally {
       setBusy(null);
     }
@@ -31,23 +39,24 @@ export function HomeForms({ onDone }: { onDone?: (homeId: string) => void }) {
   return (
     <View style={{ gap: 16 }}>
       <Card innerStyle={{ padding: 16, gap: 12 }}>
-        <Txt variant="head" size={18}>Start a home</Txt>
-        <Field label="Home name" value={name} onChangeText={setName} placeholder="Family home" maxLength={60} />
-        <Button label="Create home" busy={busy === 'create'} disabled={!name.trim()} onPress={() => run('create', () => backend.createHome(name))} />
+        <Txt variant="head" size={18} accessibilityRole="header" aria-level={2}>Start a home</Txt>
+        <Field ref={nameField} error={error?.kind === 'create' ? error.text : null} label="Home name" value={name} onChangeText={(v) => { setName(v); setError(null); }} placeholder="Family home" maxLength={60} />
+        <Button label="Create home" busy={busy === 'create'} onPress={() => run('create', name.trim() ? null : 'Type a name for your home first.', () => backend.createHome(name))} />
       </Card>
       <Card innerStyle={{ padding: 16, gap: 12 }}>
-        <Txt variant="head" size={18}>Join someone’s home</Txt>
+        <Txt variant="head" size={18} accessibilityRole="header" aria-level={2}>Join someone’s home</Txt>
         <Field
+          ref={codeField}
+          error={error?.kind === 'join' ? error.text : null}
           label="Invite code"
           value={code}
-          onChangeText={(v) => setCode(v.toUpperCase())}
+          onChangeText={(v) => { setCode(v.toUpperCase()); setError(null); }}
           autoCapitalize="characters"
           placeholder="ABCD-2345"
           maxLength={9}
         />
-        <Button label="Join home" busy={busy === 'join'} disabled={code.trim().length < 8} onPress={() => run('join', () => backend.joinHome(code))} />
+        <Button label="Join home" busy={busy === 'join'} onPress={() => run('join', code.trim().length < 8 ? 'Type the 8-character code you were sent.' : null, () => backend.joinHome(code))} />
       </Card>
-      {error ? <Txt variant="bold" size={14} color={theme.colors.danger} accessibilityRole="alert">{error}</Txt> : null}
     </View>
   );
 }
