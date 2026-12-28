@@ -19,15 +19,18 @@ function isInstalled(): boolean {
 /** Websites can't open the phone's settings page, so spell out the way there. */
 function stepsToAllow(): string[] {
   if (isIOS()) return ['Open your iPhone’s Settings app.', 'Tap Notifications, then nook.', 'Turn on Allow Notifications.', 'Come back to nook.'];
-  const android = /Android/.test(navigator.userAgent);
-  if (android && isInstalled()) {
-    return ['Go to your Home Screen, then press and hold the nook icon.', 'Tap App info (or the ⓘ).', 'Tap Notifications and turn them on.', 'Come back to nook.'];
+  if (!/Android/.test(navigator.userAgent)) {
+    return ['Click the icon just left of the web address.', 'Find Notifications, and choose Allow.', 'Come back to nook.'];
   }
-  return [
-    `${android ? 'Tap' : 'Click'} the icon just left of the web address.`,
-    `${android ? 'Tap Permissions, then' : 'Find'} Notifications, and choose Allow.`,
-    'Come back to nook.',
-  ];
+  // The browser keeps its own list of blocked sites, apart from the phone's setting for the app.
+  const samsung = /SamsungBrowser/.test(navigator.userAgent);
+  const steps = samsung
+    ? ['Open Samsung Browser, tap ☰, then Settings.', 'Find Notifications. It may be under Sites and downloads, then Site permissions.']
+    : ['Open Chrome, tap ⋮, then Settings.', 'Tap Site settings, then Notifications.'];
+  steps.push(`Find ${location.hostname} and allow it.`);
+  if (isInstalled()) steps.push('Still blocked? Press and hold the nook icon, tap App info, and turn on Notifications.');
+  steps.push('Come back to nook.');
+  return steps;
 }
 
 async function idFor(token: string): Promise<string> {
