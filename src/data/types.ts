@@ -25,6 +25,7 @@ export type Member = {
   notifyExpiry: boolean;
   notifyChores: boolean;
   notifyUpkeep: boolean;
+  notifyBills: boolean;
 };
 
 export type LocationKind = 'fridge' | 'freezer' | 'pantry' | 'bathroom' | 'other';
@@ -97,6 +98,34 @@ export type Upkeep = {
   notes: string | null;
 };
 
+/** Something the home pays, usually every month. */
+export type Bill = {
+  id: string;
+  homeId: string;
+  title: string;
+  /** null = it varies, so it's asked for when paying. */
+  amountCents: number | null;
+  /** Who usually pays it, and gets its reminders. null = anyone. */
+  payerId: string | null;
+  /** null = a one-off. */
+  repeatEveryMonths: number | null;
+  /** null = a one-off that's paid. */
+  nextDue: DateOnly | null;
+  /** The day of the month it aims for: a bill due on the 31st is due on the 28th in February. */
+  dueDay: number;
+};
+
+/** Money spent for the home: a bill that was paid, or anything else. */
+export type Expense = {
+  id: string;
+  homeId: string;
+  billId: string | null;
+  title: string;
+  amountCents: number;
+  paidBy: string;
+  paidOn: DateOnly;
+};
+
 /** Everything the screens need about one home. */
 export type HomeSnapshot = {
   members: Member[];
@@ -108,6 +137,11 @@ export type HomeSnapshot = {
   completions: ChoreCompletion[];
   listItems: ListItem[];
   upkeep: Upkeep[];
+  bills: Bill[];
+  /** Since the start of last month. */
+  expenses: Expense[];
+  /** False when the database's rules are older than bills, so they can't be read yet. */
+  billsReady: boolean;
 };
 
 export type NewItem = {
@@ -140,4 +174,19 @@ export type NewUpkeep = {
   notes: string | null;
 };
 
-export type ReminderSettings = Partial<Pick<Member, 'notifyExpiry' | 'notifyChores' | 'notifyUpkeep'>>;
+export type NewBill = {
+  title: string;
+  amountCents: number | null;
+  payerId: string | null;
+  repeatEveryMonths: number | null;
+  nextDue: DateOnly | null;
+};
+
+export type NewExpense = {
+  title: string;
+  amountCents: number;
+  paidBy: string;
+  paidOn: DateOnly;
+};
+
+export type ReminderSettings = Partial<Pick<Member, 'notifyExpiry' | 'notifyChores' | 'notifyUpkeep' | 'notifyBills'>>;

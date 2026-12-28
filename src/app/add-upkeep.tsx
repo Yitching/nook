@@ -8,6 +8,7 @@ import { UPKEEP_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
 const REPEATS = [
@@ -106,10 +107,8 @@ export default function AddUpkeepScreen() {
       ) : null}
 
       <View style={{ gap: 4 }}>
-        <Field label={warranty ? 'Warranty ends' : 'Next due'} value={dateText} onChangeText={setDateText} placeholder="30 Jun 2027" />
-        {dateText.trim() && !date ? (
-          <Txt size={13} color={c.danger}>Try a date like 30 Jun 2027.</Txt>
-        ) : (
+        <DateField label={warranty ? 'Warranty ends' : 'Next due'} value={dateText} onChangeText={setDateText} bad={!!dateText.trim() && !date} />
+        {dateText.trim() && !date ? null : (
           <Txt size={13} color={c.muted}>
             {warranty ? 'nook reminds you a month before it ends.' : 'It shows on Today two weeks before it’s due.'}
           </Txt>

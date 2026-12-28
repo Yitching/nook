@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { homeProgress, stockRows, todaysChores } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
+import { billDueLabel, billsDueSoon } from '../../lib/bills';
 import { formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ChoreLine } from '../../ui/ChoreLine';
@@ -30,6 +31,7 @@ export default function TodayScreen() {
   if (!snapshot || !me || !progress) return null;
 
   const upkeepSoon = upkeepDueSoon(snapshot.upkeep, todayDate);
+  const billsSoon = billsDueSoon(snapshot.bills, todayDate);
   const toBuy = snapshot.listItems.filter((l) => !l.checked);
   const rescue = rows.filter((r) => r.bucket === 'expired' || r.bucket === 'soon');
   const soonest = rescue.slice(0, 3);
@@ -193,6 +195,26 @@ export default function TodayScreen() {
                 </Txt>
               </View>
               {toBuy.length > 0 ? <Chip label={`${toBuy.length} to buy`} tone="soft" /> : null}
+              <Icon name="chevronRight" size={18} color={c.muted} />
+            </Row>
+          </Card>
+        </Pressable>
+      </Link>
+
+      <Link href="/bills" asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel={`Bills and expenses, ${billsSoon.length} due soon`}>
+          <Card>
+            <Row>
+              <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="receipt" size={19} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt variant="heavy" size={15}>Bills & expenses</Txt>
+                <Txt size={12} color={c.muted} numberOfLines={1}>
+                  {billsSoon.length === 0 ? 'Nothing due this week' : billsSoon.map(({ bill, days }) => `${bill.title} ${billDueLabel(days).toLowerCase()}`).join(', ')}
+                </Txt>
+              </View>
+              {billsSoon.length > 0 ? <Chip label={`${billsSoon.length} due`} tone={billsSoon[0].days < 0 ? 'hot' : billsSoon[0].days <= 3 ? 'warm' : 'soft'} /> : null}
               <Icon name="chevronRight" size={18} color={c.muted} />
             </Row>
           </Card>

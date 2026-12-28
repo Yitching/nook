@@ -36,6 +36,7 @@ import {
 import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
 import { monthStart } from '../../lib/progress';
 import { randomInts } from '../../lib/random';
+import { dueDayFor, nextBillDue } from '../../lib/bills';
 import { nextUpkeepDue } from '../../lib/upkeep';
 import { isThemeKey } from '../../theme/tokens';
 import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from '../backend';
@@ -56,6 +57,10 @@ import type {
   Profile,
   ReminderSettings,
   Upkeep,
+  Bill,
+  Expense,
+  NewBill,
+  NewExpense,
 } from '../types';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -391,6 +396,7 @@ export class FirebaseBackend implements Backend {
       if (patch.notifyExpiry !== undefined) change.notifyExpiry = patch.notifyExpiry;
       if (patch.notifyChores !== undefined) change.notifyChores = patch.notifyChores;
       if (patch.notifyUpkeep !== undefined) change.notifyUpkeep = patch.notifyUpkeep;
+      if (patch.notifyBills !== undefined) change.notifyBills = patch.notifyBills;
       await updateDoc(doc(this.db, 'homes', homeId, 'members', this.me()), change);
     });
   }
@@ -423,13 +429,15 @@ export class FirebaseBackend implements Backend {
       completions: query(sub('completions'), where('completedOn', '>=', since)),
       listItems: query(sub('listItems'), orderBy('addedAt')),
       upkeep: query(sub('upkeep'), orderBy('createdAt')),
+      bills: query(sub('bills'), orderBy('createdAt')),
+      expenses: query(sub('expenses'), where('paidOn', '>=', since)),
     };
   }
 
   loadHome(homeId: string): Promise<HomeSnapshot> {
     return this.wrap(async () => {
       const q = this.homeQueries(homeId);
-      const [home, members, locations, itemSnaps, chores, completions, listItems, upkeep] = await Promise.all([
+      const [home, members, locations, itemSnaps, chores, completions, listItems, upkeep, money] = await Promise.all([
         this.readHome(homeId),
         getDocs(q.members),
         getDocs(q.locations),
@@ -438,6 +446,11 @@ export class FirebaseBackend implements Backend {
         getDocs(q.completions),
         getDocs(q.listItems),
         getDocs(q.upkeep),
+        // The app can be newer than the published rules. Everything else should still work then.
+        Promise.all([getDocs(q.bills), getDocs(q.expenses)]).catch((e) => {
+          if (e instanceof FirebaseError && e.code === 'permission-denied') return null;
+          throw e;
+        }),
       ]);
 
       const memberDocs = new Map(members.docs.map((m) => [m.id, m.data()]));
@@ -453,6 +466,8 @@ export class FirebaseBackend implements Backend {
               notifyExpiry: m.notifyExpiry,
               notifyChores: m.notifyChores,
               notifyUpkeep: m.notifyUpkeep,
+              // Added later, so older member lists don't have it.
+              notifyBills: m.notifyBills !== false,
             };
           }),
         locations: locations.docs.map((l): Location => ({ id: l.id, name: l.data().name, kind: l.data().kind })),
@@ -497,6 +512,24 @@ export class FirebaseBackend implements Backend {
             notes: r.notes ?? null,
           };
         }),
+        bills: (money?.[0].docs ?? []).map((b): Bill => {
+          const r = b.data();
+          return {
+            id: b.id,
+            homeId,
+            title: r.title,
+            amountCents: r.amountCents ?? null,
+            payerId: r.payerId ?? null,
+            repeatEveryMonths: r.repeatEveryMonths ?? null,
+            nextDue: r.nextDue ?? null,
+            dueDay: r.dueDay,
+          };
+        }),
+        expenses: (money?.[1].docs ?? []).map((e): Expense => {
+          const r = e.data();
+          return { id: e.id, homeId, billId: r.billId ?? null, title: r.title, amountCents: r.amountCents, paidBy: r.paidBy, paidOn: r.paidOn };
+        }),
+        billsReady: money !== null,
       };
     });
   }
@@ -513,6 +546,8 @@ export class FirebaseBackend implements Backend {
       q.completions,
       q.listItems,
       q.upkeep,
+      q.bills,
+      q.expenses,
     ];
     // Each listener reports the current state straight away; only later
     // reports are changes.
@@ -637,6 +672,110 @@ export class FirebaseBackend implements Backend {
 
   deleteUpkeep(homeId: string, upkeepId: string) {
     return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'upkeep', upkeepId)));
+  }
+
+  // ---- bills and expenses ----------------------------------------------------------
+
+  private billDetails(input: NewBill) {
+    const title = input.title.trim().slice(0, 80);
+    if (!title) throw new FriendlyError('Give it a name.');
+    return { title, amountCents: input.amountCents, payerId: input.payerId, repeatEveryMonths: input.repeatEveryMonths, nextDue: input.nextDue };
+  }
+
+  private expenseDetails(input: NewExpense) {
+    const title = input.title.trim().slice(0, 80);
+    if (!title) throw new FriendlyError('Give it a name.');
+    return { title, amountCents: input.amountCents, paidBy: input.paidBy, paidOn: input.paidOn };
+  }
+
+  addBill(homeId: string, input: NewBill) {
+    return this.wrap(async () => {
+      await addDoc(collection(this.db, 'homes', homeId, 'bills'), {
+        ...this.billDetails(input),
+        dueDay: dueDayFor(input.nextDue),
+        createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  updateBill(homeId: string, billId: string, input: NewBill) {
+    return this.wrap(async () => {
+      const details = this.billDetails(input);
+      const ref = doc(this.db, 'homes', homeId, 'bills', billId);
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new FriendlyError('That bill is gone.');
+        const before = snap.data();
+        tx.update(ref, { ...details, dueDay: dueDayFor(input.nextDue, { nextDue: before.nextDue ?? null, dueDay: before.dueDay }) });
+      });
+    });
+  }
+
+  deleteBill(homeId: string, billId: string) {
+    return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'bills', billId)));
+  }
+
+  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>) {
+    return this.wrap(async () => {
+      const billRef = doc(this.db, 'homes', homeId, 'bills', billId);
+      const paidRef = doc(collection(this.db, 'homes', homeId, 'expenses'));
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(billRef);
+        if (!snap.exists()) throw new FriendlyError('That bill is gone.');
+        const b = snap.data();
+        if (!b.nextDue) throw new FriendlyError('That bill is already paid.');
+        tx.set(paidRef, {
+          ...this.expenseDetails({ ...payment, title: b.title }),
+          billId,
+          previousDue: b.nextDue,
+          createdBy: this.me(),
+          createdAt: serverTimestamp(),
+        });
+        tx.update(billRef, { nextDue: nextBillDue(b.nextDue, b.repeatEveryMonths ?? null, b.dueDay) });
+      });
+    });
+  }
+
+  addExpense(homeId: string, input: NewExpense) {
+    return this.wrap(async () => {
+      await addDoc(collection(this.db, 'homes', homeId, 'expenses'), {
+        ...this.expenseDetails(input),
+        billId: null,
+        previousDue: null,
+        createdBy: this.me(),
+        createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  updateExpense(homeId: string, expenseId: string, input: NewExpense) {
+    return this.wrap(async () => {
+      const details = this.expenseDetails(input);
+      const ref = doc(this.db, 'homes', homeId, 'expenses', expenseId);
+      if (!(await getDoc(ref)).exists()) throw new FriendlyError('That expense is gone.');
+      await updateDoc(ref, details);
+    });
+  }
+
+  deleteExpense(homeId: string, expenseId: string) {
+    return this.wrap(async () => {
+      const ref = doc(this.db, 'homes', homeId, 'expenses', expenseId);
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const { billId, previousDue } = snap.data();
+        if (billId && previousDue) {
+          const billRef = doc(this.db, 'homes', homeId, 'bills', billId);
+          const bill = await tx.get(billRef);
+          const b = bill.data();
+          // Only the latest payment: the bill still sits where that payment moved it.
+          if (b && (b.nextDue ?? null) === nextBillDue(previousDue, b.repeatEveryMonths ?? null, b.dueDay)) {
+            tx.update(billRef, { nextDue: previousDue });
+          }
+        }
+        tx.delete(ref);
+      });
+    });
   }
 
   addItem(homeId: string, input: NewItem) {

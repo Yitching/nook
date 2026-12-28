@@ -3,10 +3,13 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, parseUserDate, today } from '../lib/dates';
+import { findProduct, rememberProduct } from '../lib/products';
 import { SHELF_LIFE_CHOICES, useBySentence as sentenceForUseBy } from '../lib/expiry';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon, Mascot } from '../ui/art';
 import { Button, Card, Field, Message, Pill, Screen, Toggle, Txt } from '../ui/kit';
+import { BarcodeScanner, canScanBarcodes } from '../ui/BarcodeScanner';
+import { DateField } from '../ui/DateField';
 
 /** Adds an item, or edits one when opened with ?id=. */
 export default function AddItemScreen() {
@@ -22,6 +25,9 @@ export default function AddItemScreen() {
   const [openedText, setOpenedText] = useState(formatDay(editing?.openedOn ?? today()));
   const [shelfLife, setShelfLife] = useState<number>(editing?.daysGoodAfterOpening ?? 7);
   const [isPrivate, setPrivate] = useState(editing?.visibility === 'private');
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  const [barcode, setBarcode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +39,16 @@ export default function AddItemScreen() {
 
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/stock'));
 
+  const onBarcode = async (code: string) => {
+    setScanning(false);
+    setBarcode(code);
+    setScanNote('Looking it up…');
+    const found = await findProduct(code);
+    // Keep whatever was typed while it was looking.
+    if (found) setName((now) => (now === name ? found : now));
+    setScanNote(found ? 'Found it. Change the name if you like.' : 'We don’t know this one yet. Type its name and nook will remember it on this device.');
+  };
+
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -43,6 +59,7 @@ export default function AddItemScreen() {
       await act((b) =>
         editing ? b.updateItem(editing.homeId, editing.id, details) : b.addItem(activeHome!.id, { ...details, private: isPrivate }),
       );
+      if (barcode) await rememberProduct(barcode, name);
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -74,7 +91,16 @@ export default function AddItemScreen() {
           <View style={{ width: 44 }} />
         </View>
 
-        <Field label="Name" value={name} onChangeText={setName} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
+        <View style={{ gap: 6 }}>
+          <Field label="Name" value={name} onChangeText={setName} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
+          {canScanBarcodes && !editing ? (
+            <Pressable accessibilityRole="button" onPress={() => { setScanNote(null); setScanning(true); }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
+              <Icon name="barcode" size={20} color={c.link} />
+              <Txt variant="heavy" size={15} color={c.link}>Scan a barcode</Txt>
+            </Pressable>
+          ) : null}
+          {scanNote ? <Txt size={13} color={c.muted} accessibilityLiveRegion="polite">{scanNote}</Txt> : null}
+        </View>
 
         <View style={{ gap: 8 }}>
           <Txt variant="heavy" size={14}>Where is it?</Txt>
@@ -85,10 +111,7 @@ export default function AddItemScreen() {
           </View>
         </View>
 
-        <View style={{ gap: 6 }}>
-          <Field label="Expiry printed on pack (optional)" value={expiryText} onChangeText={setExpiryText} placeholder="30 Jun 2028" />
-          {expiryBad ? <Txt variant="bold" size={13} color={c.danger}>Try a date like 30 Jun 2028.</Txt> : null}
-        </View>
+        <DateField label="Expiry printed on pack (optional)" value={expiryText} onChangeText={setExpiryText} bad={expiryBad} />
 
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
@@ -100,8 +123,7 @@ export default function AddItemScreen() {
           </View>
           {opened ? (
             <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
-              <Field label="Opened on" value={openedText} onChangeText={setOpenedText} />
-              {openedBad ? <Txt variant="bold" size={13} color={c.danger}>Try a date like 10 Jun 2026.</Txt> : null}
+              <DateField label="Opened on" value={openedText} onChangeText={setOpenedText} bad={openedBad} />
               <Txt variant="heavy" size={14}>Good for once open</Txt>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {SHELF_LIFE_CHOICES.map((s) => (
@@ -151,6 +173,8 @@ export default function AddItemScreen() {
         </View>
         {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
       </Screen>
+
+      {scanning ? <BarcodeScanner onClose={() => setScanning(false)} onCode={onBarcode} /> : null}
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 30, backgroundColor: c.bg, borderTopWidth: Math.max(theme.shape.borderWidth, 1), borderTopColor: c.line }}>
         <Button

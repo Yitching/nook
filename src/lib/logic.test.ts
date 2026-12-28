@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, daysBetween, parseUserDate } from './dates';
+import { addDays, addMonths, daysBetween, monthGrid, parseUserDate } from './dates';
 import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
 import type { Upkeep } from '../data/types';
 import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
@@ -12,6 +12,15 @@ describe('dates', () => {
   it('adds days across months and years', () => {
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('lays a month out in weeks from Monday', () => {
+    const feb = monthGrid('2027-02-14'); // 1 Feb 2027 is a Monday
+    expect(feb).toHaveLength(4);
+    expect(feb[0][0]).toBe('2027-02-01');
+    const aug = monthGrid('2027-08-31'); // 1 Aug 2027 is a Sunday
+    expect(aug).toHaveLength(6);
+    expect(aug[0]).toEqual([null, null, null, null, null, null, '2027-08-01']);
+    expect(aug[5].slice(0, 3)).toEqual(['2027-08-30', '2027-08-31', null]);
   });
   it('counts days between dates', () => {
     expect(daysBetween('2026-12-12', '2026-12-15')).toBe(3);

@@ -64,6 +64,11 @@ beforeAll(async () => {
   await alice.backend.addUpkeep(homeId, { title: 'Fridge', kind: 'warranty', repeatEveryMonths: null, nextDue: addDays(t, 7), notes: null });
   await alice.backend.addUpkeep(homeId, { title: 'Service the aircon', kind: 'task', repeatEveryMonths: 6, nextDue: addDays(t, 2), notes: null });
 
+  await alice.backend.addBill(homeId, { title: 'Internet', amountCents: 4990, payerId: alice.uid(), repeatEveryMonths: 1, nextDue: addDays(t, 1) });
+  await alice.backend.addBill(homeId, { title: 'Water', amountCents: null, payerId: null, repeatEveryMonths: 1, nextDue: addDays(t, -2) });
+  await alice.backend.addBill(homeId, { title: 'Forgotten', amountCents: null, payerId: null, repeatEveryMonths: 1, nextDue: addDays(t, -8) });
+  await alice.backend.addBill(homeId, { title: 'Insurance', amountCents: null, payerId: null, repeatEveryMonths: 12, nextDue: addDays(t, 4) });
+
   await addDevice(alice, 'alice-phone', `alice-token-${run}`);
   await addDevice(bob, 'bob-laptop', `bob-token-${run}`);
   await addDevice(bob, 'bob-old', `bob-gone-${run}`);
@@ -98,7 +103,11 @@ describe('morning reminders', () => {
     expect(forAlice[0].body).toContain('Fridge warranty ends in 7 days');
     expect(forAlice[0].body).toContain('Service the aircon in 2 days');
 
+    expect(forAlice[0].body).toMatch(/Bills: Water \(overdue\), Internet \$49\.90 \(tomorrow\)$/);
+
     expect(forBob).toHaveLength(2);
+    // Internet is Alice's to pay; Water is anyone's.
+    expect(forBob[0].body).toMatch(/Bills: Water \(overdue\)$/);
     expect(forBob[0].body).toContain('Use soon: Bob’s yoghurt (today), Milk (tomorrow)');
     expect(forBob[0].body).not.toContain('chores');
     expect(forBob[0].body).not.toContain('Upkeep');
@@ -126,7 +135,7 @@ describe('morning reminders', () => {
 
   it('says so in a test when nothing is due', async () => {
     const homeId = (await bob.backend.listHomes())[0].id;
-    await bob.backend.updateMyReminders(homeId, { notifyExpiry: false });
+    await bob.backend.updateMyReminders(homeId, { notifyExpiry: false, notifyBills: false });
     const { sender, sent } = fakeSender();
     expect(await sendTest(adminDb, sender, bob.uid())).toEqual({ sent: 1, removed: 0, failed: [] });
     expect(sent[0].data.body).toContain('Nothing needs a reminder today');

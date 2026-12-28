@@ -325,6 +325,49 @@ describe('upkeep', () => {
   });
 });
 
+describe('bills and expenses', () => {
+  const bill = (over: Record<string, unknown> = {}) => ({
+    title: 'Internet', amountCents: 4990, payerId: 'bob', repeatEveryMonths: 1, nextDue: '2027-01-10', dueDay: 10, createdAt: serverTimestamp(), ...over,
+  });
+  const expense = (over: Record<string, unknown> = {}) => ({
+    billId: null, title: 'Groceries', amountCents: 8645, paidBy: 'alice', paidOn: '2026-12-15', previousDue: null, createdBy: 'bob', createdAt: serverTimestamp(), ...over,
+  });
+  it('members add, edit, pay and delete bills', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/bills/b1'), bill()));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/bills/b1'), { nextDue: '2027-02-10' }));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/bills/b1'), { payerId: null, amountCents: null }));
+    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/bills/b1')));
+  });
+  it('members record expenses, for anyone who lives there', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/expenses/e1'), expense()));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/expenses/e1'), { amountCents: 9000, paidBy: 'bob' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1/expenses/e1'), { createdBy: 'alice' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1/expenses/e1'), { paidBy: 'eve' }));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/expenses/e2'), expense({ paidBy: 'eve' })));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/expenses/e3'), expense({ createdBy: 'alice' })));
+    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/expenses/e1')));
+  });
+  it('outsiders can neither see nor add them', async () => {
+    await assertFails(getDocs(collection(eve(), 'homes/h1/bills')));
+    await assertFails(getDocs(collection(eve(), 'homes/h1/expenses')));
+    await assertFails(setDoc(doc(eve(), 'homes/h1/bills/b2'), bill({ payerId: null })));
+    await assertFails(setDoc(doc(eve(), 'homes/h1/expenses/e4'), expense({ createdBy: 'eve', paidBy: 'eve' })));
+  });
+  it('checks the fields', async () => {
+    for (const bad of [{ amountCents: 0 }, { amountCents: 49.9 }, { payerId: 'eve' }, { nextDue: 'soon' }, { dueDay: 32 }, { repeatEveryMonths: 0 }, { title: ' ' }, { extra: 1 }]) {
+      await assertFails(setDoc(doc(bob(), 'homes/h1/bills/bad'), bill(bad)));
+    }
+    for (const bad of [{ amountCents: -100 }, { amountCents: null }, { paidOn: null }, { title: '' }]) {
+      await assertFails(setDoc(doc(bob(), 'homes/h1/expenses/bad'), expense(bad)));
+    }
+  });
+  it('you can switch your own bill reminders, and nobody else’s', async () => {
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/members/bob'), { notifyBills: false }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/members/bob'), { notifyBills: 'no' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1/members/bob'), { notifyBills: true }));
+  });
+});
+
 describe('notification devices', () => {
   const device = { token: 'fcm-token', platform: 'web', timeZone: 'Asia/Singapore', updatedAt: serverTimestamp() };
   it('you can register and remove your own devices', async () => {

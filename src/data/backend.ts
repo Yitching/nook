@@ -5,6 +5,8 @@ import type {
   ItemEdit,
   NewChore,
   NewItem,
+  NewBill,
+  NewExpense,
   NewUpkeep,
   Profile,
   ReminderSettings,
@@ -95,6 +97,17 @@ export interface Backend {
   /** Marks a task done today and moves it to its next date. */
   completeUpkeep(homeId: string, upkeepId: string): Promise<void>;
   deleteUpkeep(homeId: string, upkeepId: string): Promise<void>;
+
+  addBill(homeId: string, bill: NewBill): Promise<void>;
+  updateBill(homeId: string, billId: string, bill: NewBill): Promise<void>;
+  /** Payments already recorded stay. */
+  deleteBill(homeId: string, billId: string): Promise<void>;
+  /** Records the payment and moves the bill to its next date. */
+  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>): Promise<void>;
+  addExpense(homeId: string, expense: NewExpense): Promise<void>;
+  updateExpense(homeId: string, expenseId: string, expense: NewExpense): Promise<void>;
+  /** Deleting a bill's latest payment makes the bill due again. */
+  deleteExpense(homeId: string, expenseId: string): Promise<void>;
 
   /** Calls onChange when anything in the home changes, including on other devices. Returns an unsubscribe function. */
   watchHome(homeId: string, onChange: () => void): () => void;

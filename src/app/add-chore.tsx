@@ -7,6 +7,7 @@ import { CHORE_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
 const REPEATS = [
@@ -100,10 +101,7 @@ export default function AddChoreScreen() {
       <RepeatPicker presets={REPEATS} units={CHORE_REPEAT.units} max={CHORE_REPEAT.max} value={repeat} onChange={setRepeat} />
 
       {editing ? (
-        <View style={{ gap: 6 }}>
-          <Field label="Next due" value={dateText} onChangeText={setDateText} placeholder="30 Jun 2027" />
-          {dateBad ? <Txt variant="bold" size={13} color={c.danger}>Try a date like 30 Jun 2027.</Txt> : null}
-        </View>
+        <DateField label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
       ) : null}
 
       <View style={{ gap: 8 }}>

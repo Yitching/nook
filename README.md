@@ -20,9 +20,12 @@ Built with Expo (React Native, iOS, Android and web). Data lives in Firebase, an
 - **Shopping list**, shared by the home: add things with a quantity, tick them off in the shop, clear the trolley. Things you used up lately are suggested.
 - **Chores**: repeating chores with an assignee and points. Ticking one off moves it to its next date, and you can undo your own tick.
 - **Upkeep & warranties**: jobs that repeat every few months (service the aircon, change the water filter) and warranty end dates. "Done today" moves a job to its next date.
+- **Bills & expenses**: what the home pays, how often, and who usually pays. Marking a bill as paid records the amount, who paid and when, and moves it to its next date; undoing the payment makes it due again. Other spending can be added too, with a total per person for this month and last month. nook only keeps the record, it doesn't move money.
+- **Dates** can be typed or picked from a calendar.
+- **Barcode scanning** (web app) fills in an item's name. The name comes from what this device called it before, or from [Open Food Facts](https://world.openfoodfacts.org), a free public database that is sent only the barcode number.
 - **Today**: what to use up soon, today's chores, upkeep coming up, a monthly "saved from the bin" meter, a streak and a points chart.
 - **Live updates**: when someone else in the home adds or ticks something, it shows up on your screen without refreshing.
-- **Morning reminders** by push notification, about 7am: things to use up in the next 3 days, your chores due, upkeep due soon and warranties ending in 30, 7 or 1 days. Each person picks which kinds they want for each home, and turns notifications on for each device.
+- **Morning reminders** by push notification, about 7am: things to use up in the next 3 days, your chores due, upkeep due soon, warranties ending in 30, 7 or 1 days, and bills due in the next 3 days or up to a week overdue. Each person picks which kinds they want for each home, and turns notifications on for each device.
 - **Themes** are a per-person setting, so two people in the same home can use different ones.
   - Themes: Minimal, Sunny Side, Soda Pop, Bubblegum, Matcha Mochi, Midnight Snack.
   - **Fun extras** (the Nooky mascot, food faces, points, streaks) have their own switch. It is off by default on Minimal and on for the rest.
@@ -152,6 +155,7 @@ The security rules in `firebase/firestore.rules` enforce these:
 - The last owner can't leave while other people are still in the home.
 - Chore points match the chore, and you can only undo your own.
 - The shopping list and upkeep are shared by the home's members; only you can say you added or ticked something.
+- Bills and expenses are shared by the home's members: anyone in the home can see, edit and delete them.
 - Your profile and your devices' push tokens are private; housemates see only the name on the home's member list.
 
 ## Checks

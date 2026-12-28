@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
@@ -204,6 +206,70 @@ describe('Firebase backend', () => {
     await expect(bob.backend.updateItem(homeId, yogurt.id, { ...item, name: 'Too late', expiryDate: null })).rejects.toThrow('That item is gone');
     await bob.backend.deleteChore(homeId, mop.id);
     await expect(alice.backend.updateChore(homeId, mop.id, { title: 'Mop', assigneeId: null, points: 5, repeatEveryDays: null, nextDue: null })).rejects.toThrow('That chore is gone');
+  });
+
+  it('tracks bills and expenses', async () => {
+    const [aliceId, bobId] = [alice.auth.currentUser!.uid, bob.auth.currentUser!.uid];
+    const t = today();
+    const month = t.slice(0, 7);
+    await alice.backend.addBill(homeId, { title: ' Internet ', amountCents: 4990, payerId: bobId, repeatEveryMonths: 1, nextDue: '2027-01-31' });
+    let snap = await bob.backend.loadHome(homeId);
+    const id = snap.bills[0].id;
+    expect(snap.billsReady).toBe(true);
+    expect(snap.bills[0]).toMatchObject({ title: 'Internet', amountCents: 4990, payerId: bobId, dueDay: 31 });
+
+    await bob.backend.payBill(homeId, id, { amountCents: 5100, paidBy: aliceId, paidOn: t });
+    await bob.backend.payBill(homeId, id, { amountCents: 4990, paidBy: bobId, paidOn: t });
+    snap = await alice.backend.loadHome(homeId);
+    expect(snap.bills[0].nextDue).toBe('2027-03-31');
+    expect(snap.expenses.map((e) => [e.title, e.amountCents, e.paidBy]).sort()).toEqual([['Internet', 4990, bobId], ['Internet', 5100, aliceId]].sort());
+
+    // Undoing the latest payment makes it due again; undoing the older one doesn't.
+    const by = (uid: string) => snap.expenses.find((e) => e.paidBy === uid)!.id;
+    await alice.backend.deleteExpense(homeId, by(aliceId));
+    expect((await alice.backend.loadHome(homeId)).bills[0].nextDue).toBe('2027-03-31');
+    await alice.backend.deleteExpense(homeId, by(bobId));
+    expect((await alice.backend.loadHome(homeId)).bills[0].nextDue).toBe('2027-02-28');
+
+    // A one-off is finished once it's paid.
+    await alice.backend.updateBill(homeId, id, { title: 'Deposit', amountCents: null, payerId: null, repeatEveryMonths: null, nextDue: '2027-02-28' });
+    await alice.backend.payBill(homeId, id, { amountCents: 100, paidBy: aliceId, paidOn: t });
+    await expect(alice.backend.payBill(homeId, id, { amountCents: 100, paidBy: aliceId, paidOn: t })).rejects.toThrow('already paid');
+    await alice.backend.deleteBill(homeId, id);
+
+    await alice.backend.addExpense(homeId, { title: 'Groceries', amountCents: 8645, paidBy: aliceId, paidOn: `${month}-01` });
+    snap = await bob.backend.loadHome(homeId);
+    expect(snap.bills).toEqual([]);
+    const groceries = snap.expenses.find((e) => e.title === 'Groceries')!;
+    await bob.backend.updateExpense(homeId, groceries.id, { title: 'Weekly shop', amountCents: 9000, paidBy: bobId, paidOn: t });
+    expect((await alice.backend.loadHome(homeId)).expenses.find((e) => e.id === groceries.id)).toMatchObject({ title: 'Weekly shop', amountCents: 9000, paidBy: bobId, paidOn: t });
+
+    await bob.backend.updateMyReminders(homeId, { notifyBills: false });
+    expect((await bob.backend.loadHome(homeId)).members.map((m) => [m.userId, m.notifyBills]).sort()).toEqual([[aliceId, true], [bobId, false]].sort());
+  });
+
+  it('still works while the published rules are older than bills', async () => {
+    const rules = readFileSync(resolve(__dirname, '../../../firebase/firestore.rules'), 'utf8');
+    const publish = async (content: string) => {
+      const response = await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-nook:securityRules', {
+        method: 'PUT',
+        body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content }] } }),
+      });
+      expect(response.ok).toBe(true);
+    };
+    const from = rules.indexOf('// ---- bills and expenses');
+    expect(from).toBeGreaterThan(0);
+    try {
+      await publish(`${rules.slice(0, from)}\n    }\n  }\n}\n`);
+      const snap = await alice.backend.loadHome(homeId);
+      expect(snap.billsReady).toBe(false);
+      expect(snap.bills).toEqual([]);
+      expect(snap.members).toHaveLength(2);
+      await alice.backend.addChore(homeId, { title: 'Dust', assigneeId: null, points: 5, repeatEveryDays: 7 });
+    } finally {
+      await publish(rules);
+    }
+    expect((await alice.backend.loadHome(homeId)).billsReady).toBe(true);
   });
 
   it('only owners rename; the last owner can’t leave others behind', async () => {

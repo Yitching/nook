@@ -1,9 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addDays, addMonths, today, type DateOnly } from '../lib/dates';
+import { dueDayFor, nextBillDue } from '../lib/bills';
 import { nextUpkeepDue } from '../lib/upkeep';
 import { monthStart } from '../lib/progress';
 import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
 import type {
+  Bill,
+  Expense,
+  NewBill,
+  NewExpense,
   Chore,
   ChoreCompletion,
   HomeSnapshot,
@@ -29,7 +34,7 @@ import type {
  */
 
 // Bumped when the shape of the saved data changes, so old demo data is replaced.
-const STORAGE_KEY = 'nook-demo-v2';
+const STORAGE_KEY = 'nook-demo-v3';
 const ME = 'u-you';
 
 type MembershipRow = {
@@ -40,6 +45,7 @@ type MembershipRow = {
   notifyExpiry: boolean;
   notifyChores: boolean;
   notifyUpkeep: boolean;
+  notifyBills: boolean;
 };
 
 type DemoState = {
@@ -54,6 +60,8 @@ type DemoState = {
   completions: (ChoreCompletion & { homeId: string; previousDue: DateOnly | null })[];
   listItems: (ListItem & { homeId: string })[];
   upkeep: Upkeep[];
+  bills: Bill[];
+  expenses: (Expense & { previousDue: DateOnly | null })[];
 };
 
 let counter = 0;
@@ -61,7 +69,7 @@ const newId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function membership(homeId: string, userId: string, role: Role): MembershipRow {
-  return { homeId, userId, role, leftAt: null, notifyExpiry: true, notifyChores: true, notifyUpkeep: true };
+  return { homeId, userId, role, leftAt: null, notifyExpiry: true, notifyChores: true, notifyUpkeep: true, notifyBills: true };
 }
 
 function defaultLocations(homeId: string): (Location & { homeId: string })[] {
@@ -155,6 +163,28 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     ...extra,
   });
 
+  const bill = (homeId: string, title: string, amountCents: number | null, payerId: string | null, nextDue: DateOnly, repeatEveryMonths = 1): Bill => ({
+    id: newId('b'),
+    homeId,
+    title,
+    amountCents,
+    payerId,
+    repeatEveryMonths,
+    nextDue,
+    dueDay: dueDayFor(nextDue),
+  });
+  const spent = (title: string, amountCents: number, paidBy: string, paidOn: DateOnly) => ({
+    id: newId('e'),
+    homeId: family,
+    billId: null,
+    title,
+    amountCents,
+    paidBy,
+    paidOn,
+    previousDue: null,
+  });
+  const lastMonth = monthStart(addDays(month, -1));
+
   return {
     signedIn: true,
     profiles: {
@@ -205,6 +235,19 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
       job(family, 'Change the water filter', { repeatEveryMonths: 6, nextDue: addDays(t, 40) }),
       job(family, 'Fridge warranty', { kind: 'warranty', nextDue: addDays(t, 21), notes: 'Receipt is in the kitchen drawer.' }),
       job(alvin, 'Washing machine warranty', { kind: 'warranty', nextDue: addMonths(t, 20) }),
+    ],
+    bills: [
+      bill(family, 'Internet', 4990, ME, addDays(t, 1)),
+      bill(family, 'Electricity & water', null, 'u-dad', addDays(t, 6)),
+      bill(family, 'Netflix', 2298, 'u-mum', addDays(t, 18)),
+      bill(family, 'Home insurance', 32000, 'u-dad', addDays(t, 75), 12),
+    ],
+    expenses: [
+      spent('Groceries', 8645, 'u-mum', clampToMonth(addDays(t, -1))),
+      spent('New kettle', 5990, ME, clampToMonth(addDays(t, -3))),
+      spent('Dinner takeaway', 4250, 'u-dad', clampToMonth(addDays(t, -6))),
+      spent('Groceries', 9210, 'u-mum', addDays(lastMonth, 9)),
+      spent('Light bulbs', 1890, 'u-dad', addDays(lastMonth, 14)),
     ],
   };
 }
@@ -386,6 +429,7 @@ export class DemoBackend implements Backend {
           notifyExpiry: m.notifyExpiry,
           notifyChores: m.notifyChores,
           notifyUpkeep: m.notifyUpkeep,
+          notifyBills: m.notifyBills,
         })),
       locations: s.locations.filter((l) => l.homeId === homeId).map(({ id, name, kind }) => ({ id, name, kind })),
       items: s.items
@@ -398,6 +442,9 @@ export class DemoBackend implements Backend {
         .map(({ id, choreId, userId, points, completedOn }) => ({ id, choreId, userId, points, completedOn })),
       listItems: s.listItems.filter((l) => l.homeId === homeId).map(({ homeId: _h, ...l }) => l),
       upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u })),
+      bills: s.bills.filter((b) => b.homeId === homeId).map((b) => ({ ...b })),
+      expenses: s.expenses.filter((e) => e.homeId === homeId && e.paidOn >= since).map(({ previousDue: _p, ...e }) => e),
+      billsReady: true,
     };
   }
 
@@ -498,6 +545,83 @@ export class DemoBackend implements Backend {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
       s.upkeep = s.upkeep.filter((u) => !(u.id === upkeepId && u.homeId === homeId));
+    });
+  }
+
+  private expenseDetails(input: NewExpense) {
+    const title = input.title.trim().slice(0, 80);
+    if (!title) throw new FriendlyError('Give it a name.');
+    return { title, amountCents: input.amountCents, paidBy: input.paidBy, paidOn: input.paidOn };
+  }
+
+  private findBill(s: DemoState, homeId: string, billId: string) {
+    this.requireMember(s, homeId);
+    const bill = s.bills.find((b) => b.id === billId && b.homeId === homeId);
+    if (!bill) throw new FriendlyError('That bill is gone.');
+    return bill;
+  }
+
+  async addBill(homeId: string, input: NewBill) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      s.bills.push({ id: newId('b'), homeId, ...input, title, dueDay: dueDayFor(input.nextDue) });
+    });
+  }
+
+  async updateBill(homeId: string, billId: string, input: NewBill) {
+    await this.mutate((s) => {
+      const bill = this.findBill(s, homeId, billId);
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      Object.assign(bill, input, { title, dueDay: dueDayFor(input.nextDue, bill) });
+    });
+  }
+
+  async deleteBill(homeId: string, billId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.bills = s.bills.filter((b) => !(b.id === billId && b.homeId === homeId));
+    });
+  }
+
+  async payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>) {
+    await this.mutate((s) => {
+      const bill = this.findBill(s, homeId, billId);
+      if (!bill.nextDue) throw new FriendlyError('That bill is already paid.');
+      s.expenses.push({ id: newId('e'), homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
+      bill.nextDue = nextBillDue(bill.nextDue, bill.repeatEveryMonths, bill.dueDay);
+    });
+  }
+
+  async addExpense(homeId: string, input: NewExpense) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.expenses.push({ id: newId('e'), homeId, billId: null, ...this.expenseDetails(input), previousDue: null });
+    });
+  }
+
+  async updateExpense(homeId: string, expenseId: string, input: NewExpense) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const expense = s.expenses.find((e) => e.id === expenseId && e.homeId === homeId);
+      if (!expense) throw new FriendlyError('That expense is gone.');
+      Object.assign(expense, this.expenseDetails(input));
+    });
+  }
+
+  async deleteExpense(homeId: string, expenseId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const expense = s.expenses.find((e) => e.id === expenseId && e.homeId === homeId);
+      if (!expense) return;
+      const bill = s.bills.find((b) => b.id === expense.billId);
+      // Only the latest payment: the bill still sits where that payment moved it.
+      if (bill && expense.previousDue && bill.nextDue === nextBillDue(expense.previousDue, bill.repeatEveryMonths, bill.dueDay)) {
+        bill.nextDue = expense.previousDue;
+      }
+      s.expenses = s.expenses.filter((e) => e !== expense);
     });
   }
 

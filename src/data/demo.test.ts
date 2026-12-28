@@ -152,4 +152,18 @@ describe('today helpers on the sample data', () => {
     await demo.deleteUpkeep('h-family', job.id);
     expect((await demo.loadHome('h-family')).upkeep.some((u) => u.id === job.id)).toBe(false);
   });
+
+  it('pays bills, records who paid, and can undo it', async () => {
+    let snap = await demo.loadHome('h-family');
+    const internet = snap.bills.find((b) => b.title === 'Internet')!;
+    await demo.payBill('h-family', internet.id, { amountCents: 4990, paidBy: 'u-you', paidOn: today() });
+    snap = await demo.loadHome('h-family');
+    expect(snap.bills.find((b) => b.id === internet.id)!.nextDue! > internet.nextDue!).toBe(true);
+    const paid = snap.expenses.find((e) => e.billId === internet.id)!;
+    expect(paid).toMatchObject({ title: 'Internet', amountCents: 4990, paidBy: 'u-you' });
+    await demo.deleteExpense('h-family', paid.id);
+    snap = await demo.loadHome('h-family');
+    expect(snap.bills.find((b) => b.id === internet.id)!.nextDue).toBe(internet.nextDue);
+    expect((await demo.loadHome('h-alvin')).bills).toEqual([]);
+  });
 });

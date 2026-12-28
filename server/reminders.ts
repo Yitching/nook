@@ -1,6 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { daysBetween, type DateOnly } from '../src/lib/dates';
 import { daysLeft } from '../src/lib/expiry';
+import { formatMoney } from '../src/lib/money';
 import type { Item, Upkeep } from '../src/data/types';
 
 /**
@@ -20,6 +21,9 @@ export type Sender = {
 /** How far ahead each kind of reminder looks. */
 export const EXPIRY_DAYS_AHEAD = 3;
 export const TASK_DAYS_AHEAD = 3;
+export const BILL_DAYS_AHEAD = 3;
+/** An unpaid bill keeps coming up for this long after it was due. */
+export const BILL_DAYS_OVERDUE = 7;
 /** Warranties get a reminder on these days before they end. */
 export const WARRANTY_NOTICE_DAYS = [30, 7, 1];
 
@@ -35,10 +39,11 @@ export function dateIn(timeZone: string, now: Date): DateOnly {
 type HomeData = {
   id: string;
   name: string;
-  members: Map<string, { notifyExpiry: boolean; notifyChores: boolean; notifyUpkeep: boolean }>;
+  members: Map<string, { notifyExpiry: boolean; notifyChores: boolean; notifyUpkeep: boolean; notifyBills: boolean }>;
   items: Item[];
   chores: { title: string; assigneeId: string | null; nextDue: DateOnly | null }[];
   upkeep: Upkeep[];
+  bills: { title: string; amountCents: number | null; payerId: string | null; nextDue: DateOnly | null }[];
 };
 
 async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
@@ -48,11 +53,12 @@ async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
     homes.docs
       .filter((h) => (h.get('memberIds') ?? []).length > 0)
       .map(async (h) => {
-        const [members, items, chores, upkeep] = await Promise.all([
+        const [members, items, chores, upkeep, bills] = await Promise.all([
           h.ref.collection('members').get(),
           h.ref.collection('items').where('status', '==', 'active').get(),
           h.ref.collection('chores').get(),
           h.ref.collection('upkeep').get(),
+          h.ref.collection('bills').get(),
         ]);
         const memberIds: string[] = h.get('memberIds');
         return {
@@ -61,11 +67,18 @@ async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
           members: new Map(
             members.docs
               .filter((m) => memberIds.includes(m.id))
-              .map((m) => [m.id, { notifyExpiry: m.get('notifyExpiry') !== false, notifyChores: m.get('notifyChores') !== false, notifyUpkeep: m.get('notifyUpkeep') !== false }]),
+              .map((m) => [m.id, { notifyExpiry: m.get('notifyExpiry') !== false, notifyChores: m.get('notifyChores') !== false, notifyUpkeep: m.get('notifyUpkeep') !== false, notifyBills: m.get('notifyBills') !== false }]),
           ),
           items: items.docs.map((d) => ({ id: d.id, homeId: h.id, ...d.data() }) as Item),
           chores: chores.docs.map((d) => ({ title: d.get('title'), assigneeId: d.get('assigneeId') ?? null, nextDue: d.get('nextDue') ?? null })),
           upkeep: upkeep.docs.map((d) => ({ id: d.id, homeId: h.id, ...d.data() }) as Upkeep),
+          bills: bills.docs.map((d) => ({
+            title: d.get('title'),
+            amountCents: d.get('amountCents') ?? null,
+            // A payer who has left no longer gets reminders, so tell everyone.
+            payerId: memberIds.includes(d.get('payerId')) ? d.get('payerId') : null,
+            nextDue: d.get('nextDue') ?? null,
+          })),
         };
       }),
   );
@@ -112,6 +125,16 @@ export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
           : `${u.title} ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}`,
       );
     if (upkeep.length) lines.push(`Upkeep: ${list(upkeep)}`);
+  }
+
+  if (prefs.notifyBills) {
+    const bills = home.bills
+      .filter((b) => b.nextDue !== null && (b.payerId === null || b.payerId === uid))
+      .map((b) => ({ b, days: daysBetween(on, b.nextDue!) }))
+      .filter(({ days }) => days <= BILL_DAYS_AHEAD && days >= -BILL_DAYS_OVERDUE)
+      .sort((x, y) => x.days - y.days)
+      .map(({ b, days }) => `${b.title}${b.amountCents === null ? '' : ` ${formatMoney(b.amountCents)}`} (${days < 0 ? 'overdue' : whenLabel(days)})`);
+    if (bills.length) lines.push(`Bills: ${list(bills)}`);
   }
   return lines;
 }

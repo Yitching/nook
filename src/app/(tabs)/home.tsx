@@ -16,6 +16,7 @@ const REMINDERS: { key: keyof ReminderSettings; label: string; sub: string }[] =
   { key: 'notifyExpiry', label: 'Expiring items', sub: 'A morning digest, 3 days ahead' },
   { key: 'notifyChores', label: 'Chores', sub: 'Only ones assigned to you' },
   { key: 'notifyUpkeep', label: 'Upkeep & warranties', sub: 'Aircon servicing, warranties ending' },
+  { key: 'notifyBills', label: 'Bills', sub: 'Ones you pay, or anyone can, 3 days ahead' },
 ];
 
 export default function HomeSettingsScreen() {
@@ -137,7 +138,7 @@ export default function HomeSettingsScreen() {
             </Pressable>
           </Link>
           {backend.notifications ? <DeviceNotificationsRow notifications={backend.notifications} /> : null}
-          {REMINDERS.map((r) => (
+          {REMINDERS.filter((r) => r.key !== 'notifyBills' || snapshot.billsReady).map((r) => (
             <View key={r.key}>
               <Divider />
               <Row>

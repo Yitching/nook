@@ -1,7 +1,6 @@
 rules_version = '2';
 
-// nook's Firestore security rules. They give the same protections as the
-// Supabase row-level security in supabase/migrations:
+// nook's Firestore security rules. What they protect:
 // - you only see homes you belong to, and their stock, chores and members
 // - private items are visible only to their owner
 // - joining needs a valid invite code; invites last 7 days
@@ -20,6 +19,8 @@ rules_version = '2';
 //   homes/{homeId}/completions/{id}
 //   homes/{homeId}/listItems/{id}    the shopping list
 //   homes/{homeId}/upkeep/{id}       upkeep jobs and warranties
+//   homes/{homeId}/bills/{id}        what the home pays, and when
+//   homes/{homeId}/expenses/{id}     money spent, bill payments included
 //   users/{uid}/devices/{id}         where to send your notifications
 
 service cloud.firestore {
@@ -177,10 +178,12 @@ service cloud.firestore {
       // ---- members ----------------------------------------------------------
 
       function validMember(m) {
-        return m.keys().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'joinedAt', 'invite'])
+        return m.keys().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'notifyBills', 'joinedAt', 'invite'])
           && m.keys().hasAll(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'joinedAt'])
           && isName(m.displayName, 40)
           && m.notifyExpiry is bool && m.notifyChores is bool && m.notifyUpkeep is bool
+          // Added later, so it can be missing; that means on.
+          && m.get('notifyBills', true) is bool
           && m.joinedAt is timestamp;
       }
 
@@ -202,7 +205,7 @@ service cloud.firestore {
         // Your own name and reminder switches.
         allow update: if isMember(h) && me() == u
           && validMember(data())
-          && changed().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep']);
+          && changed().hasOnly(['displayName', 'notifyExpiry', 'notifyChores', 'notifyUpkeep', 'notifyBills']);
 
         // Deleted when you leave, or when an owner removes you.
         allow delete: if signedIn() && (me() == u || isOwner(h)) && !(u in homeAfter(h).memberIds);
@@ -356,6 +359,59 @@ service cloud.firestore {
         allow read: if isMember(h);
         allow create: if isMember(h) && validUpkeep(data()) && data().createdAt == request.time;
         allow update: if isMember(h) && validUpkeep(data()) && !changed().hasAny(['createdAt']);
+        allow delete: if isMember(h);
+      }
+
+      // ---- bills and expenses ---------------------------------------------------
+      // Everyone in the home can see and edit them, like chores and the list.
+
+      function isAmount(v) { return isIntIn(v, 1, 100000000); }
+
+      function validBill(b) {
+        return b.keys().hasOnly(['title', 'amountCents', 'payerId', 'repeatEveryMonths', 'nextDue', 'dueDay', 'createdAt'])
+          && b.keys().hasAll(['title', 'amountCents', 'payerId', 'repeatEveryMonths', 'nextDue', 'dueDay', 'createdAt'])
+          && isName(b.title, 80)
+          && (b.amountCents == null || isAmount(b.amountCents))
+          && (b.payerId == null || b.payerId is string)
+          && (b.repeatEveryMonths == null || isIntIn(b.repeatEveryMonths, 1, 120))
+          && isDateOrNull(b.nextDue)
+          && isIntIn(b.dueDay, 1, 31);
+      }
+
+      // Someone who lives here. Only checked when it's set, so a bill can
+      // still be paid after its usual payer has left.
+      function lives(u) { return u in home(h).memberIds; }
+
+      match /bills/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validBill(data())
+          && (data().payerId == null || lives(data().payerId))
+          && data().createdAt == request.time;
+        allow update: if isMember(h) && validBill(data())
+          && (!changed().hasAny(['payerId']) || data().payerId == null || lives(data().payerId))
+          && !changed().hasAny(['createdAt']);
+        allow delete: if isMember(h);
+      }
+
+      function validExpense(e) {
+        return e.keys().hasOnly(['billId', 'title', 'amountCents', 'paidBy', 'paidOn', 'previousDue', 'createdBy', 'createdAt'])
+          && e.keys().hasAll(['billId', 'title', 'amountCents', 'paidBy', 'paidOn', 'previousDue', 'createdBy', 'createdAt'])
+          && (e.billId == null || e.billId is string)
+          && isName(e.title, 80)
+          && isAmount(e.amountCents)
+          && e.paidBy is string
+          && isDate(e.paidOn)
+          && isDateOrNull(e.previousDue);
+      }
+
+      match /expenses/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h) && validExpense(data())
+          && lives(data().paidBy)
+          && data().createdBy == me() && data().createdAt == request.time;
+        allow update: if isMember(h) && validExpense(data())
+          && (!changed().hasAny(['paidBy']) || lives(data().paidBy))
+          && !changed().hasAny(['billId', 'previousDue', 'createdBy', 'createdAt']);
         allow delete: if isMember(h);
       }
     }

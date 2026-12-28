@@ -22,7 +22,6 @@ export function addDays(d: DateOnly, days: number): DateOnly {
   return toDateOnly(date);
 }
 
-/** Whole days from `from` to `to` (negative if `to` is earlier). */
 /** Same day of the month, n months on; clamps to the month's last day (31 Jan + 1 month = 28 or 29 Feb). */
 export function addMonths(d: DateOnly, months: number): DateOnly {
   const date = parse(d);
@@ -34,6 +33,7 @@ export function addMonths(d: DateOnly, months: number): DateOnly {
   return toDateOnly(date);
 }
 
+/** Whole days from `from` to `to` (negative if `to` is earlier). */
 export function daysBetween(from: DateOnly, to: DateOnly): number {
   const ms = parse(to).getTime() - parse(from).getTime();
   return Math.round(ms / 86_400_000);
@@ -55,6 +55,19 @@ export function formatShortDay(d: DateOnly): string {
 export function formatMonthYear(d: DateOnly): string {
   const date = parse(d);
   return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+/** A month as calendar rows of 7, Monday first, with null where the month hasn't started or has ended. */
+export function monthGrid(d: DateOnly): (DateOnly | null)[][] {
+  const first = parse(`${d.slice(0, 8)}01`);
+  const blanks = (first.getDay() + 6) % 7;
+  const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells: (DateOnly | null)[] = [
+    ...Array.from({ length: blanks }, () => null),
+    ...Array.from({ length: count }, (_, i) => `${d.slice(0, 8)}${pad(i + 1)}`),
+  ];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
 
 /** Reads `12 Jun 2026`, `12/6/2026` (day first) or `2026-06-12`. */
