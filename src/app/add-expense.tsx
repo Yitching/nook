@@ -37,6 +37,9 @@ export default function AddExpenseScreen() {
   const next = bill ? nextBillDue(bill.nextDue!, bill.repeatEveryMonths, bill.dueDay) : null;
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const amountField = useRef<ComponentRef<typeof TextInput>>(null);
+  const dateField = useRef<ComponentRef<typeof TextInput>>(null);
+  const [tried, setTried] = useState(false);
   const toast = useToast();
   const now = JSON.stringify([title, amount, paidBy, dateText]);
   const [start] = useState(now);
@@ -57,8 +60,8 @@ export default function AddExpenseScreen() {
   };
   const save = async () => {
     if (missing) {
-      setError(missing);
-      if (!title.trim()) nameField.current?.focus();
+      setTried(true);
+      (!title.trim() && !bill ? nameField : !amountCents ? amountField : !paidOn ? dateField : null)?.current?.focus();
       return;
     }
     if (!amountCents || !paidOn || !paidBy) return;
@@ -91,12 +94,12 @@ export default function AddExpenseScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={bill ? `Pay ${bill.title}` : editing ? 'Edit expense' : 'Add expense'} onClose={requestClose} />
-      {bill ? null : <Field ref={nameField} label="What was it for?" value={title} onChangeText={setTitle} placeholder="Groceries" maxLength={80} autoFocus={!editing} />}
+      {bill ? null : <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What was it for?" value={title} onChangeText={setTitle} placeholder="Groceries" maxLength={80} autoFocus={!editing} />}
       <View style={{ gap: 6 }}>
-        <Field label="Amount" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} autoFocus={!!bill && !startCents} error={amountBad ? 'Try an amount like 49.90.' : null} />
+        <Field label="Amount" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} autoFocus={!!bill && !startCents} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : tried && !amountCents ? 'Type the amount first.' : null} />
       </View>
       <PersonPicker label="Who paid" value={paidBy} onChange={setPaidBy} />
-      <DateField label="Paid on" value={dateText} onChangeText={setDateText} bad={!paidOn} past />
+      <DateField fieldRef={dateField} label="Paid on" value={dateText} onChangeText={setDateText} bad={!paidOn} past />
       {bill ? (
         <Txt size={13} color={c.muted}>
           {`${next ? `Next due ${formatDay(next)}. ` : ''}nook only keeps a record. Pay the bill itself as you normally do.`}

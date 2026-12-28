@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Backend } from '../../data/backend';
 import { useNook } from '../../data/NookProvider';
 import type { ListItem } from '../../data/types';
@@ -30,9 +30,11 @@ export default function ListsScreen() {
   const { snapshot, me, activeHome, act } = useNook();
   const { theme, fun } = useTheme();
   const c = theme.colors;
+  const { width } = useWindowDimensions();
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const change = useDo();
   const toast = useToast();
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -64,7 +66,8 @@ export default function ListsScreen() {
   const add = async (text = name, qty = quantity) => {
     const wanted = readList(text, qty);
     nameField.current?.focus();
-    if (!wanted.length) return;
+    if (!wanted.length) return setAddError('Type something to buy first.');
+    setAddError(null);
     setAdding(true);
     const have = new Map(toBuy.map((l) => [l.name.trim().toLowerCase(), l]));
     const fresh = wanted.filter((w) => !have.has(w.name.toLowerCase()));
@@ -147,9 +150,9 @@ export default function ListsScreen() {
               {l.name}
               {l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}
             </Txt>
-            <Txt size={13} color={c.muted}>{l.checked ? `Got by ${who(l.checkedBy)}` : `Added by ${who(l.addedBy)}`}</Txt>
+            <Txt size={13} color={c.muted}>{`Added by ${who(l.addedBy)}`}</Txt>
           </View>
-          <Icon name="pencil" size={16} color={c.muted} />
+          {width >= 280 ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : null}
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -157,7 +160,7 @@ export default function ListsScreen() {
           onPress={() => change((b) => b.deleteListItem(homeId, l.id), `${l.name} removed.`, (b) => putBack(b, [l]))}
           style={{ width: 48, height: 48, marginVertical: -4, marginRight: -12, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Icon name="close" size={16} color={c.muted} />
+          <Icon name="close" size={19} color={c.ink} />
         </Pressable>
       </Row>
     </View>
@@ -170,12 +173,13 @@ export default function ListsScreen() {
         <HomeLine detail={`${toBuy.length} to buy`} />
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Field
             ref={nameField}
             value={name}
-            onChangeText={setName}
+            onChangeText={(v) => { setName(v); setAddError(null); }}
+            error={addError}
             blurOnSubmit={false}
             placeholder="Add milk, bread, dish soap…"
             accessibilityLabel="Add to the shopping list"
@@ -221,8 +225,7 @@ export default function ListsScreen() {
           <SectionTitle
             right={
               <TextAction
-                label="Clear"
-                name="Clear ticked items"
+                label="Clear ticked"
                 onPress={() => change((b) => b.clearCheckedListItems(homeId), `${inTrolley.length} ${inTrolley.length === 1 ? 'thing' : 'things'} cleared.`, (b) => putBack(b, inTrolley))}
               />
             }
@@ -230,6 +233,7 @@ export default function ListsScreen() {
             In the trolley
           </SectionTitle>
           <Card>{inTrolley.map(line)}</Card>
+          <Button label="Put away into Stock" onPress={() => router.push('/put-away')} />
         </View>
       ) : null}
 

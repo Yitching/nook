@@ -47,6 +47,7 @@ import type {
   HomeSummary,
   ChoreEdit,
   Item,
+  ItemStatus,
   ItemEdit,
   ListItem,
   Location,
@@ -429,8 +430,10 @@ export class FirebaseBackend implements Backend {
       items: [
         query(items, shared, where('status', '==', 'active')),
         query(items, shared, where('finishedMonth', '==', month)),
+        query(items, shared, where('finishedMonth', '==', since.slice(0, 7))),
         query(items, ...mine, where('status', '==', 'active')),
         query(items, ...mine, where('finishedMonth', '==', month)),
+        query(items, ...mine, where('finishedMonth', '==', since.slice(0, 7))),
       ],
       chores: query(sub('chores'), orderBy('createdAt')),
       completions: query(sub('completions'), where('completedOn', '>=', since)),
@@ -803,7 +806,7 @@ export class FirebaseBackend implements Backend {
   addItem(homeId: string, input: NewItem) {
     return this.wrap(async () => {
       const me = this.me();
-      await addDoc(collection(this.db, 'homes', homeId, 'items'), {
+      const added = await addDoc(collection(this.db, 'homes', homeId, 'items'), {
         name: input.name.trim().slice(0, 80),
         locationId: input.locationId,
         expiryDate: input.expiryDate,
@@ -818,6 +821,7 @@ export class FirebaseBackend implements Backend {
         createdBy: me,
         createdAt: serverTimestamp(),
       });
+      return added.id;
     });
   }
 
@@ -841,7 +845,7 @@ export class FirebaseBackend implements Backend {
     });
   }
 
-  finishItem(homeId: string, itemId: string, how: 'used' | 'binned') {
+  finishItem(homeId: string, itemId: string, how: Exclude<ItemStatus, 'active'>) {
     return this.wrap(async () => {
       await updateDoc(doc(this.db, 'homes', homeId, 'items', itemId), {
         status: how,

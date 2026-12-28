@@ -47,6 +47,8 @@ export default function AddChoreScreen() {
   const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const dateField = useRef<ComponentRef<typeof TextInput>>(null);
+  const [tried, setTried] = useState(false);
   const toast = useToast();
   const now = JSON.stringify([title, assignee, repeat, points, dateText]);
   const [start] = useState(now);
@@ -67,8 +69,8 @@ export default function AddChoreScreen() {
   };
   const save = async () => {
     if (missing) {
-      setError(missing);
-      if (!title.trim()) nameField.current?.focus();
+      setTried(true);
+      (!title.trim() ? nameField : dateBad ? dateField : null)?.current?.focus();
       return;
     }
     if (repeat === undefined) return;
@@ -93,7 +95,7 @@ export default function AddChoreScreen() {
     <Screen padBottom={40}>
       <FormHeader title={editing ? 'Edit chore' : 'Add chore'} onClose={requestClose} />
 
-      <Field ref={nameField} label="What needs doing?" value={title} onChangeText={setTitle} placeholder="Take out the recycling" maxLength={80} autoFocus={!editing} />
+      <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What needs doing?" value={title} onChangeText={setTitle} placeholder="Take out the recycling" maxLength={80} autoFocus={!editing} />
 
       <View style={{ gap: 8 }}>
         <Txt variant="heavy" size={15}>Who does it</Txt>
@@ -107,7 +109,7 @@ export default function AddChoreScreen() {
 
       <RepeatPicker presets={REPEATS} units={CHORE_REPEAT.units} max={CHORE_REPEAT.max} value={repeat} onChange={setRepeat} />
 
-      <DateField label={editing ? 'Next due' : 'First due'} value={dateText} onChangeText={setDateText} bad={dateBad} />
+      <DateField fieldRef={dateField} label={editing ? 'Next due' : 'First due'} value={dateText} onChangeText={setDateText} bad={dateBad} />
 
       {fun ? <View style={{ gap: 8 }}>
         <Txt variant="heavy" size={15}>Points</Txt>
@@ -121,7 +123,7 @@ export default function AddChoreScreen() {
         </Txt>
       </View> : null}
 
-      {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
+      {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
       <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} onPress={save} />
       {editing ? (

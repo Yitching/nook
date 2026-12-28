@@ -42,6 +42,8 @@ export default function AddUpkeepScreen() {
   const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const dateField = useRef<ComponentRef<typeof TextInput>>(null);
+  const [tried, setTried] = useState(false);
   const toast = useToast();
   const now = JSON.stringify([title, kind, repeat, notes, dateText]);
   const [start] = useState(now);
@@ -58,8 +60,8 @@ export default function AddUpkeepScreen() {
 
   const save = async () => {
     if (missing) {
-      setError(missing);
-      if (!title.trim()) nameField.current?.focus();
+      setTried(true);
+      (!title.trim() ? nameField : dateBad ? dateField : null)?.current?.focus();
       return;
     }
     const repeatEveryMonths = warranty ? null : repeat;
@@ -97,7 +99,7 @@ export default function AddUpkeepScreen() {
       </View>}
 
       <Field
-        ref={nameField}
+        ref={nameField} error={tried && !title.trim() ? missing : null}
         label={warranty ? 'What’s under warranty?' : 'What needs doing?'}
         value={title}
         onChangeText={setTitle}
@@ -111,7 +113,7 @@ export default function AddUpkeepScreen() {
       ) : null}
 
       <View style={{ gap: 4 }}>
-        <DateField label={warranty ? 'Warranty ends' : 'Next due'} value={dateText} onChangeText={setDateText} bad={!!dateText.trim() && !date} />
+        <DateField fieldRef={dateField} label={warranty ? 'Warranty ends' : 'Next due'} value={dateText} onChangeText={setDateText} bad={!!dateText.trim() && !date} />
         {dateText.trim() && !date ? null : (
           <Txt size={13} color={c.muted}>
             {warranty ? 'nook reminds you a month before it ends.' : 'It shows on Today two weeks before it’s due.'}
@@ -128,7 +130,7 @@ export default function AddUpkeepScreen() {
         multiline
       />
 
-      {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
+      {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
       <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} onPress={save} />
     </Screen>

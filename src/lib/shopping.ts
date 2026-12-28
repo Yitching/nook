@@ -7,6 +7,9 @@ export function readList(text: string, quantity = ''): { name: string; quantity:
       // Only a plain number at the end is a quantity, so "Coke 1.5L" stays whole.
       const m = part.match(/^(.*\S) x ?(\d{1,3})$/i) ?? part.match(/^(.*[^\d\s.]) (\d{1,2})$/);
       if (parts.length === 1 && quantity.trim()) return { name: part.slice(0, 80), quantity: quantity.trim().slice(0, 30) };
+      // "2 milk", but not "3 in 1 coffee" or "7 Up".
+      const first = part.match(/^(\d{1,2}) ?x? ([^\d\s].*)$/i);
+      if (first && !/^(in|up)\b/i.test(first[2])) return { name: first[2].slice(0, 80), quantity: first[1] };
       return m ? { name: m[1].slice(0, 80), quantity: m[2] } : { name: part.slice(0, 80), quantity: null };
     })
     .filter(({ name }) => !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));

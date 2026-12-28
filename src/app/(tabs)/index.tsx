@@ -12,6 +12,8 @@ import { BillLine } from '../../ui/BillLine';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { Avatar, HomeSwitcherPill, ItemRow, StreakBadge } from '../../ui/parts';
+import { Hint } from '../../ui/Hint';
+import { useBigText } from '../../ui/useBigText';
 import { useToggleChore } from '../../ui/useToggleChore';
 import { UpkeepLine } from '../../ui/UpkeepLine';
 import { upkeepDueSoon } from '../../lib/upkeep';
@@ -32,6 +34,7 @@ const ADD: { label: string; name: string; href: Href }[] = [
 export default function TodayScreen() {
   const { snapshot, me } = useNook();
   const toggleChore = useToggleChore();
+  const { big: tight, probe } = useBigText();
   const [picked, setPicked] = useState<StockRow | null>(null);
   const { theme, fun } = useTheme();
   const c = theme.colors;
@@ -48,18 +51,20 @@ export default function TodayScreen() {
   const choresLeft = chores.filter((ch) => !ch.done).length;
   const toBuy = snapshot.listItems.filter((l) => !l.checked);
   const rescue = rows.filter((r) => r.bucket === 'expired' || r.bucket === 'soon');
-  const soonest = rescue.slice(0, 3);
+  // Leave room for bills and chores when there are some.
+  const soonest = rescue.slice(0, urgentBills.length && choresLeft ? 2 : 3);
   const memberName = (id: string | null) =>
     id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Anyone';
 
   return (
     <Screen>
+      {probe}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <HomeSwitcherPill />
         {fun ? (
           <StreakBadge days={progress.streak} />
-        ) : (
-          <View style={{ flexDirection: 'row' }} accessible accessibilityLabel={`${snapshot.members.length} members`}>
+        ) : tight ? null : (
+          <View style={{ flexDirection: 'row' }} accessible accessibilityRole="image" accessibilityLabel={`${snapshot.members.length} members`}>
             {snapshot.members.slice(0, 4).map((m, i) => (
               <View key={m.userId} style={{ marginLeft: i ? -8 : 0, borderRadius: 16, borderWidth: 2, borderColor: c.bg }}>
                 <Avatar name={m.userId === me ? 'You' : m.displayName} index={i} size={28} />
@@ -99,14 +104,14 @@ export default function TodayScreen() {
         </View>
       )}
 
-      <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', gap: 8 }}>
+      <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {ADD.filter((a) => a.href !== '/add-expense' || snapshot.billsReady).map((a) => (
           <Pressable
             key={a.label}
             accessibilityRole="button"
             accessibilityLabel={a.name}
             onPress={() => router.push(a.href)}
-            style={{ flex: 1, minHeight: 64, paddingVertical: 8, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ flexGrow: 1, flexBasis: tight ? '40%' : 74, minHeight: tight ? 48 : 64, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <Icon name="plus" size={18} color={c.link} strokeWidth={2.6} />
             <Txt variant="heavy" size={13}>{a.label}</Txt>
@@ -114,7 +119,7 @@ export default function TodayScreen() {
         ))}
       </View>
 
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: 6 }}>
         <SectionTitle
           right={
             <TextAction label={rescue.length > soonest.length ? `See all ${rescue.length}` : 'See all'} name="See all stock" onPress={() => router.navigate('/stock')} />
@@ -122,6 +127,7 @@ export default function TodayScreen() {
         >
           {fun ? 'Rescue mission' : 'Use soon'}
         </SectionTitle>
+        {soonest.length > 0 ? <Hint id="use-soon" text="Tap a food when you’ve used it up." /> : null}
         {soonest.length === 0 ? (
           <Card innerStyle={{ padding: 16 }}>
             <Txt size={14} color={c.muted}>Nothing is close to its date.</Txt>

@@ -1,6 +1,6 @@
 import { usePathname } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
@@ -23,7 +23,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast || busy) return;
-    const timer = setTimeout(() => setToast(null), toast.undo ? 10_000 : 6_000);
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = (ms: number) => {
+      timer = setTimeout(() => {
+        // Someone on a keyboard is still on it.
+        if (Platform.OS === 'web' && document.querySelector('[role=status] :focus-visible')) wait(3_000);
+        else setToast(null);
+      }, ms);
+    };
+    wait(toast.undo ? 15_000 : 6_000);
     return () => clearTimeout(timer);
   }, [toast, busy]);
 
@@ -50,8 +58,17 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const c = theme.colors;
+  const undoButton = useRef<ComponentRef<typeof View>>(null);
+  // Removing a row can leave the keyboard nowhere. Carry on from Undo then.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !toast?.undo) return;
+    const timer = setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) (undoButton.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [toast]);
   // Clear of the tab bar, and of the Add button on the tabs that have one.
-  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/home'].includes(path) ? 94 : 20;
+  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/home'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 84 : 20;
   return (
     <View
       role="status"
@@ -62,14 +79,13 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
         <View style={{ width: '100%', maxWidth: 520, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, borderRadius: 16, backgroundColor: c.ink, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
           <Txt variant="bold" size={15} color={c.bg} style={{ flex: 1, paddingVertical: 10 }}>{toast.text}</Txt>
           {toast.undo ? (
-            <Pressable accessibilityRole="button" disabled={busy} onPress={onUndo} style={{ minHeight: 48, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
+            <Pressable ref={undoButton} accessibilityRole="button" disabled={busy} onPress={onUndo} style={{ minHeight: 48, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
               <Txt variant="heavy" size={16} color={c.bg} style={{ textDecorationLine: 'underline' }}>Undo</Txt>
             </Pressable>
-          ) : (
+          ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={onClose} style={{ minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' }}>
               <Txt variant="heavy" size={16} color={c.bg}>✕</Txt>
             </Pressable>
-          )}
         </View>
       ) : null}
     </View>

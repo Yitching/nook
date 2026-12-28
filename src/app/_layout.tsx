@@ -71,6 +71,8 @@ function Gate() {
         <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add-chore" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add-upkeep" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="put-away" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="removed" />
         <Stack.Screen name="bills" />
         <Stack.Screen name="connected-apps" />
         <Stack.Screen name="add-bill" options={{ presentation: 'modal' }} />

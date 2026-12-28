@@ -3,6 +3,7 @@ import type {
   HomeSnapshot,
   HomeSummary,
   Item,
+  ItemStatus,
   ItemEdit,
   NewBill,
   NewChore,
@@ -91,9 +92,11 @@ export interface Backend {
   updateMyReminders(homeId: string, patch: ReminderSettings): Promise<void>;
 
   loadHome(homeId: string): Promise<HomeSnapshot>;
-  addItem(homeId: string, item: NewItem): Promise<void>;
+  /** Returns the new item's id. */
+  addItem(homeId: string, item: NewItem): Promise<string>;
   updateItem(homeId: string, itemId: string, item: ItemEdit): Promise<void>;
-  finishItem(homeId: string, itemId: string, how: 'used' | 'binned'): Promise<void>;
+  finishItem(homeId: string, itemId: string, how: Exclude<ItemStatus, 'active'>): Promise<void>;
+  /** Gone for good. finishItem with 'deleted' keeps it in Recently removed. */
   deleteItem(homeId: string, itemId: string): Promise<void>;
   /** Puts back an item that was used up, binned or deleted, as it was. */
   restoreItem(homeId: string, item: Item): Promise<void>;

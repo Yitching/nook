@@ -246,7 +246,7 @@ service cloud.firestore {
           && isDateOrNull(i.openedOn)
           && (i.daysGoodAfterOpening == null || isIntIn(i.daysGoodAfterOpening, 1, 3650))
           && ((i.visibility == 'shared' && i.ownerId == null) || (i.visibility == 'private' && i.ownerId is string))
-          && i.status in ['active', 'used', 'binned'];
+          && i.status in ['active', 'used', 'binned', 'deleted'];
       }
 
       match /items/{id} {
@@ -266,12 +266,12 @@ service cloud.firestore {
             // Edits while it's still in stock.
             (resource.data.status == 'active' && data().status == 'active'
               && !changed().hasAny(['finishedAt', 'finishedMonth', 'finishedBy']))
-            // Used up or binned, by you, now.
-            || (resource.data.status == 'active' && data().status in ['used', 'binned']
+            // Used up, binned or deleted, by you, now.
+            || (resource.data.status == 'active' && data().status in ['used', 'binned', 'deleted']
               && data().finishedBy == me() && data().finishedAt == request.time
               && data().finishedMonth is string && data().finishedMonth.matches('^[0-9]{4}-[0-9]{2}$'))
             // Put back, as it was.
-            || (resource.data.status in ['used', 'binned'] && data().status == 'active'
+            || (resource.data.status in ['used', 'binned', 'deleted'] && data().status == 'active'
               && changed().hasOnly(['status', 'finishedAt', 'finishedMonth', 'finishedBy'])
               && data().finishedAt == null && data().finishedMonth == null && data().finishedBy == null)
           );

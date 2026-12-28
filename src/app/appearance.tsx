@@ -23,7 +23,7 @@ export default function AppearanceScreen() {
         <Pressable
           accessibilityRole="link"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 32, alignSelf: 'flex-start' }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, alignSelf: 'flex-start' }}
         >
           <Icon name="chevronLeft" size={18} color={c.link} strokeWidth={2.4} />
           <Txt variant="heavy" size={15} color={c.link}>Home settings</Txt>

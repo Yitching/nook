@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextInputProps,
@@ -13,7 +14,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import type { Theme } from '../theme/tokens';
 
@@ -123,7 +124,7 @@ export function Pill({ label, name, selected, onPress, compact }: { label: strin
       onPress={onPress}
       style={{
         minHeight: 44,
-        paddingHorizontal: compact ? 13 : 15,
+        paddingHorizontal: compact ? 11 : 15,
         borderRadius: 22,
         justifyContent: 'center',
         backgroundColor: selected ? c.primary : c.surface,
@@ -164,7 +165,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange(v:
 }
 
 export function Button({
-  label,
+  label, name,
   onPress,
   kind = 'primary',
   busy,
@@ -172,6 +173,8 @@ export function Button({
   style,
 }: {
   label: string;
+  /** What a screen reader says, when the label alone isn't enough. */
+  name?: string;
   onPress(): void;
   /** `soft` is a second choice; `danger` is red text; `dangerSolid` is a red button. */
   kind?: 'primary' | 'soft' | 'quiet' | 'danger' | 'dangerSolid';
@@ -183,7 +186,7 @@ export function Button({
   const c = theme.colors;
   if (kind === 'quiet' || kind === 'danger') {
     return (
-      <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || busy} style={[{ minHeight: 48, minWidth: 48, justifyContent: 'center' }, style]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} disabled={disabled || busy} style={[{ minHeight: 48, minWidth: 48, justifyContent: 'center' }, style]}>
         <Txt variant="heavy" size={16} color={kind === 'danger' ? c.danger : c.link}>{label}</Txt>
       </Pressable>
     );
@@ -194,6 +197,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={name}
       onPress={onPress}
       disabled={disabled || busy}
       style={({ pressed }) => [
@@ -258,7 +262,7 @@ export function Field(props: TextInputProps & { label?: string; error?: string |
   );
 }
 
-export function Screen({ children, scroll = true, padBottom = 32 }: { children: ReactNode; scroll?: boolean; padBottom?: number }) {
+export function Screen({ children, scroll = true, padBottom = 96 }: { children: ReactNode; scroll?: boolean; padBottom?: number }) {
   const { theme } = useTheme();
   const content = <View role="main" style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: padBottom, gap: 16 }}>{children}</View>;
   return (
@@ -288,11 +292,13 @@ export function TextAction({ label, name, onPress }: { label: string; name?: str
 }
 
 /** A bar under a list for adding to it. It never covers what's in the list. */
-export function AddBar({ label, onPress }: { label: string; onPress(): void }) {
+export function AddBar({ label, busy, onPress }: { label: string; busy?: boolean; onPress(): void }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   return (
-    <View style={{ backgroundColor: theme.colors.bg, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 }}>
-      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}><Button label={label} onPress={onPress} /></View>
+    <View style={{ backgroundColor: theme.colors.bg, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 + insets.bottom }}>
+      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}><Button label={label} busy={busy} onPress={onPress} style={height < 700 ? { minHeight: 48 } : null} /></View>
     </View>
   );
 }

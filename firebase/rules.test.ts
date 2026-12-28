@@ -185,6 +185,8 @@ describe('private items', () => {
     await assertFails(updateDoc(ref, { status: 'active' }));
     await assertFails(updateDoc(doc(eve(), 'homes/h1/items/shared1'), back));
     await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/items/shared1'), back));
+    await assertSucceeds(updateDoc(ref, { status: 'deleted', finishedBy: 'bob', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));
+    await assertSucceeds(updateDoc(ref, back));
   });
   it('you cannot mark something used in someone else’s name', async () => {
     await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { status: 'binned', finishedBy: 'alice', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));

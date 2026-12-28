@@ -7,7 +7,6 @@ import { addDays, formatMonthYear, formatShortDay, today } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { monthStart } from '../lib/progress';
 import { useTheme } from '../theme/ThemeProvider';
-import { Icon } from '../ui/art';
 import { BillLine } from '../ui/BillLine';
 import { FormHeader } from '../ui/FormHeader';
 import { Card, Divider, Message, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../ui/kit';
@@ -94,7 +93,7 @@ export default function BillsScreen() {
                       <Txt size={13} color={c.muted}>{`${name(e.paidBy)} · ${formatShortDay(e.paidOn)}${e.billId ? ' · bill' : ''}`}</Txt>
                     </View>
                     <Txt variant="heavy" size={15}>{formatMoney(e.amountCents)}</Txt>
-                    <Icon name="pencil" size={16} color={c.muted} />
+                    <Txt variant="heavy" size={14} color={c.link}>Edit</Txt>
                   </Row>
                 </Pressable>
               </View>

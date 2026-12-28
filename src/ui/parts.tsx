@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { StockRow } from '../data/derive';
-import { formatDay, today } from '../lib/dates';
+import { addDays, formatDay, today } from '../lib/dates';
 import { useNook } from '../data/NookProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { FoodFace, foodColor, Icon, Mascot, StreakFlame } from './art';
@@ -97,7 +97,7 @@ export function describeItem(row: StockRow): string {
   const parts: string[] = [];
   if (row.location) parts.push(row.location.name);
   const i = row.item;
-  if (i.openedOn) parts.push(`opened ${i.openedOn.slice(0, 4) === today().slice(0, 4) ? formatDay(i.openedOn).replace(/ \d{4}$/, '') : formatDay(i.openedOn)}`);
+  if (i.openedOn) parts.push(`opened ${i.openedOn > addDays(today(), -180) ? formatDay(i.openedOn).replace(/ \d{4}$/, '') : formatDay(i.openedOn)}`);
   else if (i.daysGoodAfterOpening && !i.expiryDate) parts.push('not opened');
   return parts.join(' · ') || 'No location';
 }

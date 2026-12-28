@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { stockRows, type StockRow } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
+import { Icon } from '../../ui/art';
 import { ItemSheet } from '../../ui/ItemSheet';
-import { AddBar, Card, Divider, Field, Message, Pill, Screen, Txt } from '../../ui/kit';
+import { AddBar, Card, Divider, Field, Message, Pill, Row, Screen, Txt } from '../../ui/kit';
 import { HomeLine, ItemRow } from '../../ui/parts';
 
 const GROUPS = [
@@ -33,7 +34,7 @@ export default function StockScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen>
+      <Screen padBottom={32}>
         <View style={{ gap: 2 }}>
           <Txt variant="head" size={32} accessibilityRole="header">Stock</Txt>
           <HomeLine detail={`${rows.length} ${rows.length === 1 ? 'item' : 'items'}`} />
@@ -50,8 +51,8 @@ export default function StockScreen() {
 
         {shown.length === 0 ? (
           <Message
-            title={rows.length === 0 ? 'Nothing tracked yet' : q ? `No “${query.trim()}”${place ? ` in ${place.name}` : ''}` : `Nothing in ${place?.name}`}
-            body={rows.length === 0 ? 'Add the things in your fridge, freezer, pantry and bathroom, and nook will remind you before they go off.' : q ? 'Check the spelling, or look in All.' : `Add what you keep in ${place?.name}.`}
+            title={rows.length === 0 ? 'Nothing tracked yet' : q ? `No “${query.trim()}”${place ? ` in ${place.name}` : ''}` : `Nothing in the ${place?.name.toLowerCase()}`}
+            body={rows.length === 0 ? 'Add the things in your fridge, freezer, pantry and bathroom, and nook will remind you before they go off.' : q ? 'Check the spelling, or look in All.' : `Add what you keep there.`}
           />
         ) : (
           GROUPS.map((g) => {
@@ -72,6 +73,19 @@ export default function StockScreen() {
               </View>
             );
           })
+        )}
+        {q ? null : (
+          <Card>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/removed')}>
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Txt variant="heavy" size={15}>Recently removed</Txt>
+                  <Txt size={14} color={c.muted}>Put back something that went by mistake</Txt>
+                </View>
+                <Icon name="chevronRight" size={18} color={c.muted} />
+              </Row>
+            </Pressable>
+          </Card>
         )}
       </Screen>
 

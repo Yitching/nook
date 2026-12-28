@@ -35,7 +35,7 @@ export default function ChoresScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen>
+      <Screen padBottom={32}>
         <Txt variant="head" size={32} accessibilityRole="header">Chores</Txt>
 
         {fun ? (
@@ -89,7 +89,7 @@ export default function ChoresScreen() {
                         <Txt size={13} color={c.muted}>{name(ch.assigneeId)} · {formatShortDay(ch.nextDue!)}</Txt>
                       </View>
                       <Txt variant="bold" size={13} color={c.muted}>{inDays === 1 ? 'tomorrow' : `in ${inDays} days`}</Txt>
-                      <Icon name="pencil" size={16} color={c.muted} />
+                      <Txt variant="heavy" size={14} color={c.link}>Edit</Txt>
                     </Row>
                     </Pressable>
                   </View>

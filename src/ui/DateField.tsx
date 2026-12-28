@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import { addDays, addMonths, formatDay, formatMonthYear, formatShortDay, monthGrid, parseUserDate, today, type DateOnly } from '../lib/dates';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from './art';
@@ -12,7 +12,6 @@ export const FOOD_DATES = [
   { label: '3 days', days: 3 },
   { label: '5 days', days: 5 },
   { label: '1 week', days: 7 },
-  { label: '2 weeks', days: 14 },
   { label: '1 month', days: 30 },
 ];
 
@@ -20,7 +19,7 @@ export const FOOD_DATES = [
  * A date you can type, pick from a calendar that opens underneath, or choose
  * with a `quick` button. `past` is for things that have already happened.
  */
-export function DateField({ label, value, onChangeText, bad, past = false, quick, note }: {
+export function DateField({ label, value, onChangeText, bad, past = false, quick, note, problem, fieldRef }: {
   label: string;
   value: string;
   onChangeText(text: string): void;
@@ -29,6 +28,9 @@ export function DateField({ label, value, onChangeText, bad, past = false, quick
   quick?: { label: string; days: number }[];
   /** Something to point out about the date that was read. */
   note?: string | null;
+  /** Why it can't be saved like this. */
+  problem?: string | null;
+  fieldRef?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -47,16 +49,16 @@ export function DateField({ label, value, onChangeText, bad, past = false, quick
           })}
         </View>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <Field accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={past ? 'Like yesterday, or 2 Jan' : 'Like 2 Jan, or 5 days'} error={bad ? `Try ${formatShortDay(today()).slice(4)}, or ${past ? '“yesterday”' : '“5 days”'}.` : null} />
+          <Field ref={fieldRef} accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={past ? 'Like yesterday, or 2 Jan' : 'Like 2 Jan, or 5 days'} error={bad ? `Try ${formatShortDay(today()).slice(4)}, or ${past ? '“yesterday”' : '“5 days”'}.` : problem} />
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={open ? 'Close calendar' : 'Open calendar'}
           aria-expanded={open}
           onPress={() => setOpen(!open)}
-          style={{ width: 50, minHeight: 48, borderRadius: 14, borderWidth: bw, borderColor: c.control, alignItems: 'center', justifyContent: 'center', backgroundColor: open ? c.primary : c.surface }}
+          style={{ width: 50, height: 48, borderRadius: 14, borderWidth: bw, borderColor: c.control, alignItems: 'center', justifyContent: 'center', backgroundColor: open ? c.primary : c.surface }}
         >
           <Icon name="calendar" size={21} color={open ? c.onPrimary : c.ink} />
         </Pressable>
@@ -81,6 +83,10 @@ function Calendar({ picked, onPick }: { picked: DateOnly | null; onPick(d: DateO
   const { theme } = useTheme();
   const c = theme.colors;
   const now = today();
+  const box = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') (box.current as unknown as HTMLElement | null)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, []);
   const [shown, setShown] = useState(picked ?? now);
   const step = (months: number) => setShown((d) => addMonths(`${d.slice(0, 8)}01`, months));
   const arrow = (label: string, months: number, text: string) => (
@@ -89,7 +95,7 @@ function Calendar({ picked, onPick }: { picked: DateOnly | null; onPick(d: DateO
     </Pressable>
   );
   return (
-    <View style={{ padding: 10, borderRadius: 18, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.line, backgroundColor: c.surface, maxWidth: 420, width: '100%' }}>
+    <View ref={box} style={{ padding: 10, borderRadius: 18, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.line, backgroundColor: c.surface, maxWidth: 420, width: '100%' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         {arrow('Previous year', -12, '«')}
         {arrow('Previous month', -1, '‹')}

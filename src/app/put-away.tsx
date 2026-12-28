@@ -1,0 +1,130 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useNook } from '../data/NookProvider';
+import type { ListItem } from '../data/types';
+import { addDays, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
+import { guessPlace } from '../lib/putAway';
+import { useTheme } from '../theme/ThemeProvider';
+import { DateField, FOOD_DATES } from '../ui/DateField';
+import { FormHeader } from '../ui/FormHeader';
+import { AddBar, Button, Card, Divider, Message, Pill, Row, Screen, Toggle, Txt } from '../ui/kit';
+import { useDo } from '../ui/Toast';
+
+type Choice = { keep: boolean; locationId: string | null; dateText: string };
+
+/** Moves what's in the trolley into Stock, and clears it off the shopping list. */
+export default function PutAwayScreen() {
+  const { snapshot, activeHome } = useNook();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const change = useDo();
+  const [lines] = useState<ListItem[]>(() => snapshot?.listItems.filter((l) => l.checked) ?? []);
+  const [choices, setChoices] = useState<Record<string, Choice>>(() =>
+    Object.fromEntries(lines.map((l) => [l.id, { ...guessPlace(l.name, snapshot!.items, snapshot!.locations), dateText: '' }])),
+  );
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const close = (): void => (router.canGoBack() ? router.back() : router.replace('/lists'));
+  if (!snapshot || !activeHome) return null;
+
+  const homeId = activeHome.id;
+  const kept = lines.filter((l) => choices[l.id].keep);
+  const bad = (id: string) => !!choices[id].dateText.trim() && !parseUserDate(choices[id].dateText);
+  const set = (id: string, patch: Partial<Choice>) => setChoices((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
+
+  const save = async () => {
+    const wrong = kept.find((l) => bad(l.id));
+    if (wrong) {
+      setOpen(wrong.id);
+      return;
+    }
+    setBusy(true);
+    const ok = await change(
+      async (b) => {
+        const ids: string[] = [];
+        for (const l of kept) {
+          const { locationId, dateText } = choices[l.id];
+          ids.push(await b.addItem(homeId, { name: l.name, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false }));
+        }
+        for (const l of lines) await b.deleteListItem(homeId, l.id);
+        return ids;
+      },
+      kept.length ? `${kept.length === 1 ? kept[0].name : `${kept.length} things`} added to Stock.` : 'Shopping cleared.',
+      async (b, ids) => {
+        for (const id of ids) await b.deleteItem(homeId, id);
+        for (const l of lines) await b.setListItemChecked(homeId, await b.addListItem(homeId, l.name, l.quantity), true);
+      },
+    );
+    setBusy(false);
+    if (ok) close();
+  };
+
+  if (!lines.length) {
+    return (
+      <Screen>
+        <FormHeader title="Put shopping away" onClose={close} />
+        <Message title="Nothing in the trolley" body="Tick things off the shopping list as you buy them, then put them away here." action={<Button label="Back to the list" onPress={close} />} />
+      </Screen>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Screen>
+        <FormHeader title="Put shopping away" onClose={close} />
+        <Txt size={15} color={c.muted}>Switch on what you want in Stock. Tap a name to change where it goes. Then everything here leaves the shopping list.</Txt>
+        <Card>
+          {lines.map((l, i) => {
+            const { keep, locationId, dateText } = choices[l.id];
+            const date = parseUserDate(dateText);
+            const place = snapshot.locations.find((x) => x.id === locationId)?.name ?? 'No place';
+            const about = keep ? `${place} · ${date ? `use by ${formatShortDay(date)}` : 'no date'}` : 'Not going into Stock';
+            const expanded = keep && open === l.id;
+            return (
+              <View key={l.id}>
+                {i > 0 ? <Divider /> : null}
+                <Row>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${l.name}, ${about}. ${keep ? 'Change place or date' : 'Add to Stock'}`}
+                    aria-expanded={expanded}
+                    onPress={() => {
+                      if (!keep) set(l.id, { keep: true });
+                      setOpen(expanded ? null : l.id);
+                    }}
+                    style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
+                  >
+                    <Txt variant="heavy" size={16}>{l.name}</Txt>
+                    <Txt variant="bold" size={14} color={keep ? c.link : c.muted}>{about}</Txt>
+                  </Pressable>
+                  <Toggle label={`Add ${l.name} to Stock`} value={keep} onChange={(v) => set(l.id, { keep: v })} />
+                </Row>
+                {keep && !expanded ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 12 }}>
+                    {FOOD_DATES.map((q) => {
+                      const day = addDays(today(), q.days);
+                      const on = date === day;
+                      return <Pill key={q.days} compact label={q.label} name={`${l.name}, use by ${q.label} from now`} selected={on} onPress={() => set(l.id, { dateText: on ? '' : formatDay(day) })} />;
+                    })}
+                  </View>
+                ) : null}
+                {expanded ? (
+                  <View style={{ gap: 12, paddingHorizontal: 14, paddingBottom: 14 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {snapshot.locations.map((x) => (
+                        <Pill key={x.id} compact label={x.name} selected={locationId === x.id} onPress={() => set(l.id, { locationId: x.id })} />
+                      ))}
+                    </View>
+                    <DateField label="Use by (optional)" value={dateText} onChangeText={(v) => set(l.id, { dateText: v })} bad={bad(l.id)} quick={FOOD_DATES} />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </Card>
+      </Screen>
+      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear the trolley'} busy={busy} onPress={save} />
+    </View>
+  );
+}

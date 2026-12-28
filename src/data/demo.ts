@@ -14,6 +14,7 @@ import type {
   HomeSnapshot,
   HomeSummary,
   Item,
+  ItemStatus,
   ChoreEdit,
   ItemEdit,
   ListItem,
@@ -420,7 +421,6 @@ export class DemoBackend implements Backend {
     this.requireMember(s, homeId);
     const since = monthStart(addDays(monthStart(today()), -1));
     const thisMonth = monthStart(today());
-    return {
       members: s.memberships
         .filter((m) => m.homeId === homeId && !m.leftAt)
         .map((m) => ({
@@ -435,7 +435,7 @@ export class DemoBackend implements Backend {
       locations: s.locations.filter((l) => l.homeId === homeId).map(({ id, name, kind }) => ({ id, name, kind })),
       items: s.items
         .filter((i) => i.homeId === homeId && this.canSee(i))
-        .filter((i) => i.status === 'active' || (i.finishedOn ?? '') >= thisMonth)
+        .filter((i) => i.status === 'active' || (i.finishedOn ?? '') >= since)
         .map((i) => ({ ...i })),
       chores: s.chores.filter((c) => c.homeId === homeId).map((c) => ({ ...c })),
       completions: s.completions
@@ -640,10 +640,11 @@ export class DemoBackend implements Backend {
   }
 
   async addItem(homeId: string, input: NewItem) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
+      const id = newId('i');
       s.items.push({
-        id: newId('i'),
+        id,
         homeId,
         locationId: input.locationId,
         name: input.name.trim(),
@@ -656,6 +657,7 @@ export class DemoBackend implements Backend {
         finishedOn: null,
         finishedBy: null,
       });
+      return id;
     });
   }
 
@@ -680,7 +682,7 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async finishItem(_homeId: string, itemId: string, how: 'used' | 'binned') {
+  async finishItem(_homeId: string, itemId: string, how: Exclude<ItemStatus, 'active'>) {
     await this.mutate((s) => {
       const item = this.findVisibleItem(s, itemId);
       item.status = how;

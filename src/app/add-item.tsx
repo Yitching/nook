@@ -72,9 +72,10 @@ export default function AddItemScreen() {
       // An unopened item can already know how long it lasts once open; keep that.
       const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
       const details = { name, locationId, expiryDate, openedOn, daysGoodAfterOpening };
-      await act((b) =>
-        editing ? b.updateItem(editing.homeId, editing.id, details) : b.addItem(activeHome!.id, { ...details, private: isPrivate }),
-      );
+      await act(async (b) => {
+        if (editing) await b.updateItem(editing.homeId, editing.id, details);
+        else await b.addItem(activeHome!.id, { ...details, private: isPrivate });
+      });
       if (barcode) await rememberProduct(barcode, name);
       const useBy = lastGoodDay({ expiryDate, openedOn, daysGoodAfterOpening });
       toast({ text: `${name.trim()} ${editing ? 'saved' : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
@@ -95,7 +96,7 @@ export default function AddItemScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Screen padBottom={130}>
+      <Screen padBottom={24}>
       <FormHeader title={editing ? 'Edit item' : 'Add item'} onClose={requestClose} />
 
         <View style={{ gap: 6 }}>
@@ -191,7 +192,7 @@ export default function AddItemScreen() {
 
       {scanning ? <BarcodeScanner onClose={() => setScanning(false)} onCode={onBarcode} /> : null}
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 30, backgroundColor: c.bg, borderTopWidth: Math.max(theme.shape.borderWidth, 1), borderTopColor: c.line }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14, backgroundColor: c.bg, borderTopWidth: Math.max(theme.shape.borderWidth, 1), borderTopColor: c.line }}>
         <Button
           label={editing ? 'Save changes' : `Add to ${activeHome?.name ?? 'home'}`}
           busy={busy}

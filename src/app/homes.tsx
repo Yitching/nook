@@ -7,6 +7,7 @@ import { HomeForms } from '../screens/HomeSetup';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon, Mascot } from '../ui/art';
 import { Button, cardStyle, Txt } from '../ui/kit';
+import { useToast } from '../ui/Toast';
 
 export default function HomesSheet() {
   const { homes, activeHome, setActiveHome } = useNook();
@@ -14,6 +15,7 @@ export default function HomesSheet() {
   const insets = useSafeAreaInsets();
   const c = theme.colors;
   const [adding, setAdding] = useState(false);
+  const toast = useToast();
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -41,7 +43,10 @@ export default function HomesSheet() {
                   aria-current={current ? 'true' : undefined}
                   accessibilityLabel={`${h.name}, ${h.memberNames.join(', ')}${current ? ', current home' : ''}`}
                   onPress={async () => {
-                    if (!current) await setActiveHome(h.id);
+                    if (!current) {
+                      await setActiveHome(h.id);
+                      toast({ text: `You’re now in ${h.name}.` });
+                    }
                     close();
                   }}
                   style={[cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderWidth: current ? 2.5 : theme.shape.borderWidth, borderColor: current ? c.primary : c.line }]}

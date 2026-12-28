@@ -36,7 +36,7 @@ export type Location = {
   kind: LocationKind;
 };
 
-export type ItemStatus = 'active' | 'used' | 'binned';
+export type ItemStatus = 'active' | 'used' | 'binned' | 'deleted';
 
 export type Item = {
   id: string;
@@ -130,7 +130,7 @@ export type Expense = {
 export type HomeSnapshot = {
   members: Member[];
   locations: Location[];
-  /** Active items, plus items finished this month (for the saved-from-the-bin meter). */
+  /** Active items, plus those that left Stock since the start of last month. */
   items: Item[];
   chores: Chore[];
   /** Completions since the start of last month. */

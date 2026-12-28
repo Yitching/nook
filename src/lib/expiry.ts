@@ -67,9 +67,9 @@ export function useBySentence(item: ExpiryInput): string {
   if (!date) return 'Add a date and nook will remind you before it goes off.';
   const reason = expiryReason(item);
   if (reason === 'opened') {
-    return `Use by ${formatDay(date)}. Once it's open, that comes before the printed date.`;
+    return `Use by ${formatDay(date)}. That’s sooner than the date on the pack, because it’s open.`;
   }
-  return `Use by ${formatDay(date)} (the printed date).`;
+  return `Use by ${formatDay(date)}. We’ll remind you before then.`;
 }
 
 /** Common "good for … once open" choices, in days. */

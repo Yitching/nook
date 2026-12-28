@@ -49,6 +49,9 @@ export default function AddBillScreen() {
   const dateMissing = !date && !(editing && editing.nextDue === null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const amountField = useRef<ComponentRef<typeof TextInput>>(null);
+  const dateField = useRef<ComponentRef<typeof TextInput>>(null);
+  const [tried, setTried] = useState(false);
   const toast = useToast();
   const now = JSON.stringify([title, amount, payer, repeat, dateText]);
   const [start] = useState(now);
@@ -69,8 +72,8 @@ export default function AddBillScreen() {
   };
   const save = async () => {
     if (missing) {
-      setError(missing);
-      if (!title.trim()) nameField.current?.focus();
+      setTried(true);
+      (!title.trim() ? nameField : amountBad ? amountField : dateBad || dateMissing ? dateField : null)?.current?.focus();
       return;
     }
     if (repeat === undefined) return;
@@ -94,15 +97,15 @@ export default function AddBillScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={editing ? 'Edit bill' : 'Add bill'} onClose={requestClose} />
-      <Field ref={nameField} label="What is it for?" value={title} onChangeText={setTitle} placeholder="Internet" maxLength={80} autoFocus={!editing} />
+      <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What is it for?" value={title} onChangeText={setTitle} placeholder="Internet" maxLength={80} autoFocus={!editing} />
       <View style={{ gap: 6 }}>
-        <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} error={amountBad ? 'Try an amount like 49.90.' : null} />
+        <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : null} />
       </View>
-      <DateField label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
+      <DateField fieldRef={dateField} problem={tried && dateMissing ? 'Add when it’s next due first.' : null} label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
       <RepeatPicker presets={REPEATS} units={UPKEEP_REPEAT.units} max={UPKEEP_REPEAT.max} value={repeat} onChange={setRepeat} />
       <PersonPicker label="Who pays it" value={payer} onChange={setPayer} anyone />
       <Txt size={13} color={c.muted}>{payer ? 'They get the reminders, from 3 days before.' : 'Everyone gets the reminders, from 3 days before.'}</Txt>
-      {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
+      {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
       <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy} onPress={save} />
       {editing ? (

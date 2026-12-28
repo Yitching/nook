@@ -53,7 +53,7 @@ export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: 
           <Txt size={13} color={c.muted}>{who}</Txt>
         </View>
         {fun ? <Chip label={`+${row.chore.points}`} tone="ok" /> : null}
-        <Icon name={open.icon} size={16} color={c.muted} />
+        {open.icon === 'pencil' ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : <Icon name={open.icon} size={18} color={c.muted} />}
       </Pressable>
     </Row>
   );

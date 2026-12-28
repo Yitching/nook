@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, addMonths, daysBetween, monthGrid, parseUserDate } from './dates';
 import { readList } from './shopping';
+import { guessPlace } from './putAway';
 import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
-import type { Upkeep } from '../data/types';
+import type { Location, Upkeep } from '../data/types';
 import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
 import { monthStart, pointsByPerson, savedPercent, streak } from './progress';
 import { resolveFun, THEMES } from '../theme/tokens';
@@ -62,6 +63,20 @@ describe('shopping list typing', () => {
     expect(readList('Coke 1.5L')).toEqual([{ name: 'Coke 1.5L', quantity: null }]);
     expect(readList('Eggs', '10')).toEqual([{ name: 'Eggs', quantity: '10' }]);
     expect(readList(' , ')).toEqual([]);
+    expect(readList('2 milk, 3 in 1 coffee, 7 up')).toEqual([{ name: 'milk', quantity: '2' }, { name: '3 in 1 coffee', quantity: null }, { name: '7 up', quantity: null }]);
+  });
+});
+
+describe('putting shopping away', () => {
+  const places: Location[] = (['fridge', 'freezer', 'pantry', 'bathroom'] as const).map((kind) => ({ id: kind, name: kind, kind }));
+  it('guesses where things go, and what isn’t worth tracking', () => {
+    const go = (name: string) => guessPlace(name, [], places);
+    expect(go('Milk')).toEqual({ keep: true, locationId: 'fridge' });
+    expect(go('Frozen peas').locationId).toBe('freezer');
+    expect(go('Basmati rice').locationId).toBe('pantry');
+    expect(go('Toothpaste').locationId).toBe('bathroom');
+    expect(go('Dish soap').keep).toBe(false);
+    expect(guessPlace('Milk', [], [])).toEqual({ keep: true, locationId: null });
   });
 });
 

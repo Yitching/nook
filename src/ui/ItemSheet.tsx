@@ -22,16 +22,15 @@ export function ItemSheet({ row, onClose }: { row: StockRow | null; onClose(): v
 
   const { item } = row;
   const listed = snapshot.listItems.some((l) => !l.checked && l.name.trim().toLowerCase() === item.name.trim().toLowerCase());
-  const finish = async (how: 'used' | 'binned' | 'delete', buyAgain = false) => {
+  const finish = async (how: 'used' | 'binned' | 'deleted', buyAgain = false) => {
     setBusy(true);
     const { homeId, id, name } = item;
     const ok = await change(
       async (b) => {
-        if (how === 'delete') return void (await b.deleteItem(homeId, id));
         await b.finishItem(homeId, id, how);
         return buyAgain && !listed ? b.addListItem(homeId, name, null) : undefined;
       },
-      how === 'delete' ? `${name} deleted.` : how === 'binned' ? `${name} binned.` : buyAgain ? `${name} used up, and on the shopping list.` : `${name} used up.`,
+      how === 'deleted' ? `${name} deleted.` : how === 'binned' ? `${name} binned.` : buyAgain ? `${name} used up, and on the shopping list.` : `${name} used up.`,
       async (b, lineId) => {
         await b.restoreItem(homeId, item);
         if (lineId) await b.deleteListItem(homeId, lineId);
@@ -61,7 +60,7 @@ export function ItemSheet({ row, onClose }: { row: StockRow | null; onClose(): v
             afterSheet(() => router.push(`/add-item?id=${encodeURIComponent(item.id)}`));
           }}
         />
-        <Button kind="danger" label="Delete" disabled={busy} onPress={() => finish('delete')} />
+        <Button kind="danger" label="Delete" disabled={busy} onPress={() => finish('deleted')} />
       </View>
     </Sheet>
   );

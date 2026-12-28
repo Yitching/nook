@@ -1,10 +1,11 @@
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon, type ICONS } from '../../ui/art';
 import { Txt } from '../../ui/kit';
+import { useBigText } from '../../ui/useBigText';
 
 const TABS: Record<string, { label: string; icon: keyof typeof ICONS }> = {
   index: { label: 'Today', icon: 'today' },
@@ -18,6 +19,10 @@ const TABS: Record<string, { label: string; icon: keyof typeof ICONS }> = {
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { big, probe } = useBigText();
+  // Words that don't fit are worse than none: then only the open tab says its name.
+  const words = !big || width >= 320 && width < 340;
   const c = theme.colors;
   const { hardShadow: hard, softShadow, borderWidth } = theme.shape;
   const radius = 26;
@@ -27,10 +32,11 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       style={{
         backgroundColor: c.bg,
         paddingTop: 6,
-        paddingHorizontal: 12,
+        paddingHorizontal: width < 340 ? 6 : 12,
         paddingBottom: insets.bottom + 10 + (hard?.y ?? 0),
       }}
     >
+      {probe}
       <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}>
         {hard ? (
           <View
@@ -74,12 +80,12 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                   if (!focused) navigateToTab(route.key);
                 }}
                 style={{
-                  flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 50,
+                  flex: words || !focused ? 1 : 2, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 50,
                   borderRadius: radius - 6, backgroundColor: focused ? c.soft : 'transparent',
                 }}
               >
                 <Icon name={tab.icon} size={22} color={color} />
-                <Txt variant={focused ? 'heavy' : 'bold'} size={13} numberOfLines={1} color={focused ? c.ink : c.muted}>{tab.label}</Txt>
+                {words || focused ? <Txt variant={focused ? 'heavy' : 'bold'} size={big ? 12 : 13} numberOfLines={1} color={focused ? c.ink : c.muted}>{tab.label}</Txt> : null}
               </Pressable>
             );
           })}
