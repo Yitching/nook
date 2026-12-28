@@ -1,5 +1,6 @@
 import { Link } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { StockRow } from '../data/derive';
 import { addDays, formatDay, today } from '../lib/dates';
 import { useNook } from '../data/NookProvider';
@@ -21,14 +22,42 @@ export function HomeSwitcherPill() {
         {fun ? (
           <Mascot size={34} />
         ) : (
-          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="home" size={18} color={c.link} />
-          </View>
+          <View style={{ width: 6 }} />
         )}
         <Txt variant="heavy" size={15} style={{ maxWidth: 180, flexShrink: 1 }}>{activeHome?.name ?? 'Home'}</Txt>
         <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
       </Pressable>
     </Link>
+  );
+}
+
+/** At the top of every tab: the home's people and settings. */
+export function HomeButton() {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Link href="/home" asChild>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Home: members, invites and settings"
+        style={StyleSheet.flatten([cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, borderRadius: 22, paddingLeft: 12, paddingRight: 14, flexShrink: 0 }])}
+      >
+        <Icon name="home" size={18} color={c.link} />
+        <Txt variant="heavy" size={15}>Home</Txt>
+      </Pressable>
+    </Link>
+  );
+}
+
+/** The top of a tab: its name, and the way to Home. */
+export function TabTitle({ children, size = 32 }: { children: ReactNode; size?: number }) {
+  // On a page zoomed right in, the button goes above the title.
+  const narrow = useWindowDimensions().width < 250;
+  return (
+    <View style={{ flexDirection: narrow ? 'column-reverse' : 'row', alignItems: narrow ? 'flex-start' : 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Txt variant="head" size={size} accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</Txt>
+      <HomeButton />
+    </View>
   );
 }
 

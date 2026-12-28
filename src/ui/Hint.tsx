@@ -4,15 +4,15 @@ import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { Txt } from './kit';
 
-/** One line of help that stays away on this device once it's dismissed. */
-export function Hint({ id, text }: { id: string; text: string }) {
+/** One line of help that stays away on this device once it's dismissed. `after` is a tip to be done with first. */
+export function Hint({ id, text, after }: { id: string; text: string; after?: string }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const [shown, setShown] = useState(false);
   const key = `nook.hint.${id}`;
   useEffect(() => {
-    AsyncStorage.getItem(key).then((seen) => setShown(!seen), () => {});
-  }, [key]);
+    Promise.all([AsyncStorage.getItem(key), after ? AsyncStorage.getItem(`nook.hint.${after}`) : '1']).then(([seen, ready]) => setShown(!seen && !!ready), () => {});
+  }, [key, after]);
   if (!shown) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 14, borderRadius: 14, backgroundColor: c.soft }}>

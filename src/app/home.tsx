@@ -1,17 +1,18 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, Share, View } from 'react-native';
-import { DemoBackend } from '../../data/demo';
-import { homeProgress } from '../../data/derive';
-import { useNook } from '../../data/NookProvider';
-import type { Member, ReminderSettings } from '../../data/types';
-import { useTheme } from '../../theme/ThemeProvider';
-import { Crown, Icon } from '../../ui/art';
-import { Button, Card, Chip, Divider, Field, Row, Screen, SectionTitle, Toggle, Txt } from '../../ui/kit';
-import { DeviceNotificationsRow } from '../../ui/DeviceNotificationsRow';
-import { Avatar } from '../../ui/parts';
-import { Sheet } from '../../ui/Sheet';
-import { useToast } from '../../ui/Toast';
+import { DemoBackend } from '../data/demo';
+import { homeProgress } from '../data/derive';
+import { useNook } from '../data/NookProvider';
+import type { Member, ReminderSettings } from '../data/types';
+import { useTheme } from '../theme/ThemeProvider';
+import { Crown, Icon } from '../ui/art';
+import { Button, Card, Chip, Divider, Field, Row, Screen, SectionTitle, Toggle, Txt } from '../ui/kit';
+import { FormHeader } from '../ui/FormHeader';
+import { DeviceNotificationsRow } from '../ui/DeviceNotificationsRow';
+import { Avatar } from '../ui/parts';
+import { Sheet } from '../ui/Sheet';
+import { useToast } from '../ui/Toast';
 
 const REMINDERS: { key: keyof ReminderSettings; label: string; sub: string }[] = [
   { key: 'notifyExpiry', label: 'Expiring items', sub: 'A morning digest, 3 days ahead' },
@@ -69,10 +70,11 @@ export default function HomeSettingsScreen() {
   };
 
   return (
-    <Screen>
+    <Screen padBottom={40}>
+      <FormHeader title="Home" onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))} back />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ gap: 2, flex: 1 }}>
-          <Txt variant="head" size={30} accessibilityRole="header">{activeHome.name}</Txt>
+          <Txt variant="head" size={30} accessibilityRole="header" aria-level={2}>{activeHome.name}</Txt>
           <Pressable accessibilityRole="button" onPress={() => router.push('/homes')} style={{ minHeight: 44, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start' }}><Txt variant="heavy" size={15} color={c.link}>Switch home</Txt></Pressable>
         </View>
         {owner ? (
@@ -136,26 +138,6 @@ export default function HomeSettingsScreen() {
               />
             )}
           </View>
-        </Card>
-      </View>
-
-      <View style={{ gap: 8 }}>
-        <SectionTitle>This home</SectionTitle>
-        <Card>
-          <Link href="/bills" asChild>
-            <Pressable accessibilityRole="button" accessibilityLabel="Bills and expenses">
-              <Row>
-                <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="receipt" size={18} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Txt variant="heavy" size={15}>{'Bills & expenses'}</Txt>
-                  <Txt size={13} color={c.muted}>What’s due, and who paid what</Txt>
-                </View>
-                <Icon name="chevronRight" size={18} color={c.muted} />
-              </Row>
-            </Pressable>
-          </Link>
         </Card>
       </View>
 

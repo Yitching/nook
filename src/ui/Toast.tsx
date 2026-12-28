@@ -9,7 +9,7 @@ import { Txt } from './kit';
 
 type Toast = { text: string; undo?: () => Promise<unknown> };
 
-const TABS = ['/', '/stock', '/lists', '/chores', '/home'];
+const TABS = ['/', '/stock', '/lists', '/chores', '/bills'];
 
 const ToastContext = createContext<(toast: Toast) => void>(() => {});
 
@@ -81,7 +81,7 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
     return () => clearTimeout(timer);
   }, [toast]);
   // Clear of the tab bar, and of the Add button on the tabs that have one.
-  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/home'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 92 : 20;
+  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/bills'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 92 : 20;
   return (
     <View
       role="status"

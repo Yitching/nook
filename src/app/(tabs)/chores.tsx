@@ -10,7 +10,7 @@ import { Crown } from '../../ui/art';
 import { ChoreLine } from '../../ui/ChoreLine';
 import { AddBar, Button, Card, Chip, Divider, Message, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { useBigText } from '../../ui/useBigText';
-import { Avatar } from '../../ui/parts';
+import { Avatar, TabTitle } from '../../ui/parts';
 import { UpkeepLine } from '../../ui/UpkeepLine';
 import { useToggleChore } from '../../ui/useToggleChore';
 
@@ -38,7 +38,7 @@ export default function ChoresScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen padBottom={32}>
-        <Txt variant="head" size={32} accessibilityRole="header">Chores</Txt>
+        <TabTitle>Chores</TabTitle>
         {probe}
         {big ? <Button label="Add a chore" onPress={() => router.push('/add-chore')} /> : null}
 

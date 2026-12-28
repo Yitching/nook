@@ -1,16 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useNook } from '../data/NookProvider';
-import { monthSpending } from '../lib/bills';
-import { addDays, formatMonthYear, formatShortDay, today } from '../lib/dates';
-import { formatMoney } from '../lib/money';
-import { monthStart } from '../lib/progress';
-import { useTheme } from '../theme/ThemeProvider';
-import { BillLine } from '../ui/BillLine';
-import { FormHeader } from '../ui/FormHeader';
-import { Card, Divider, Message, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../ui/kit';
-import { Avatar } from '../ui/parts';
+import { useNook } from '../../data/NookProvider';
+import { billsDueSoon, monthSpending } from '../../lib/bills';
+import { addDays, formatMonthYear, formatShortDay, today } from '../../lib/dates';
+import { formatMoney } from '../../lib/money';
+import { monthStart } from '../../lib/progress';
+import { useTheme } from '../../theme/ThemeProvider';
+import { BillLine } from '../../ui/BillLine';
+import { Card, Divider, Message, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { Avatar, HomeLine, TabTitle } from '../../ui/parts';
 
 export default function BillsScreen() {
   const { snapshot, me } = useNook();
@@ -20,11 +19,10 @@ export default function BillsScreen() {
   if (!snapshot || !me) return null;
 
   const now = today();
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!snapshot.billsReady) {
     return (
       <Screen>
-        <FormHeader title="Bills & expenses" onClose={back} back />
+        <TabTitle size={26}>Bills & expenses</TabTitle>
         <Message title="Almost ready" body="Bills need the newest database rules. Whoever set up nook can publish them in Firebase, under Firestore Database → Rules." />
       </Screen>
     );
@@ -33,12 +31,16 @@ export default function BillsScreen() {
   const name = (id: string) => (id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Someone who left');
   const start = lastMonth ? monthStart(addDays(monthStart(now), -1)) : monthStart(now);
   const month = monthSpending(snapshot.expenses, start.slice(0, 7));
+  const dueSoon = billsDueSoon(snapshot.bills, now).length;
   // Soonest first; paid one-offs last.
   const bills = [...snapshot.bills].sort((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'));
 
   return (
-    <Screen padBottom={40}>
-      <FormHeader title="Bills & expenses" onClose={back} back />
+    <Screen>
+      <View style={{ gap: 2 }}>
+        <TabTitle size={26}>Bills & expenses</TabTitle>
+        <HomeLine detail={dueSoon ? `${dueSoon} due this week` : 'nothing due this week'} />
+      </View>
 
       <View style={{ gap: 8 }}>
         <SectionTitle right={<TextAction label="+ Add" name="Add a bill" onPress={() => router.push('/add-bill')} />}>Bills</SectionTitle>

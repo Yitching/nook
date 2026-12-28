@@ -11,7 +11,7 @@ import { Icon, Mascot } from '../../ui/art';
 import { BillLine } from '../../ui/BillLine';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
-import { Avatar, HomeSwitcherPill, ItemRow, StreakBadge } from '../../ui/parts';
+import { HomeButton, HomeSwitcherPill, ItemRow, StreakBadge } from '../../ui/parts';
 import { Hint } from '../../ui/Hint';
 import { useBigText } from '../../ui/useBigText';
 import { useToggleChore } from '../../ui/useToggleChore';
@@ -60,20 +60,15 @@ export default function TodayScreen() {
   return (
     <Screen>
       {probe}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <HomeSwitcherPill />
-        {fun ? (
-          <StreakBadge days={progress.streak} />
-        ) : tight ? null : (
-          <View style={{ flexDirection: 'row' }} accessible accessibilityRole="image" accessibilityLabel={`${snapshot.members.length} members`}>
-            {snapshot.members.slice(0, 4).map((m, i) => (
-              <View key={m.userId} style={{ marginLeft: i ? -8 : 0, borderRadius: 16, borderWidth: 2, borderColor: c.bg }}>
-                <Avatar name={m.userId === me ? 'You' : m.displayName} index={i} size={28} />
-              </View>
-            ))}
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {fun && !tight ? <StreakBadge days={progress.streak} /> : null}
+          <HomeButton />
+        </View>
       </View>
+
+      <Hint id="home-button" text="Members, invites, themes and reminders are under Home, just above." />
 
       {fun ? (
         <Card innerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, backgroundColor: c.soft }}>
@@ -128,7 +123,7 @@ export default function TodayScreen() {
         >
           {fun ? 'Rescue mission' : 'Use soon'}
         </SectionTitle>
-        {soonest.length > 0 && height >= 700 ? <Hint id="use-soon" text="Tap a food when you’ve used it up." /> : null}
+        {soonest.length > 0 && height >= 700 ? <Hint id="use-soon" after="home-button" text="Tap a food when you’ve used it up." /> : null}
         {soonest.length === 0 ? (
           <Card innerStyle={{ padding: 16 }}>
             <Txt size={14} color={c.muted}>Nothing is close to its date.</Txt>

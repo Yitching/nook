@@ -12,7 +12,7 @@ const TABS: Record<string, { label: string; icon: keyof typeof ICONS }> = {
   stock: { label: 'Stock', icon: 'stock' },
   lists: { label: 'Lists', icon: 'lists' },
   chores: { label: 'Chores', icon: 'chores' },
-  home: { label: 'Home', icon: 'home' },
+  bills: { label: 'Bills', icon: 'receipt' },
 };
 
 /** A bar that floats above the phone's own home bar, so the two never read as one block. */
@@ -106,7 +106,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="stock" />
       <Tabs.Screen name="lists" />
       <Tabs.Screen name="chores" />
-      <Tabs.Screen name="home" />
+      <Tabs.Screen name="bills" />
     </Tabs>
   );
 }

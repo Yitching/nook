@@ -9,7 +9,7 @@ import { Icon } from '../../ui/art';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { AddBar, Button, Card, Divider, Field, Message, Pill, Row, Screen, Txt } from '../../ui/kit';
 import { useBigText } from '../../ui/useBigText';
-import { HomeLine, ItemRow } from '../../ui/parts';
+import { HomeLine, ItemRow, TabTitle } from '../../ui/parts';
 
 const GROUPS = [
   { key: 'expired', title: 'Expired', tone: 'hot' },
@@ -38,7 +38,7 @@ export default function StockScreen() {
     <View style={{ flex: 1 }}>
       <Screen padBottom={32}>
         <View style={{ gap: 2 }}>
-          <Txt variant="head" size={32} accessibilityRole="header">Stock</Txt>
+          <TabTitle>Stock</TabTitle>
           <HomeLine detail={`${rows.length} ${rows.length === 1 ? 'item' : 'items'}`} />
         </View>
 

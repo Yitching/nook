@@ -9,7 +9,7 @@ import { readList } from '../../lib/shopping';
 import { Icon, Mascot } from '../../ui/art';
 import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { Hint } from '../../ui/Hint';
-import { HomeLine } from '../../ui/parts';
+import { HomeLine, TabTitle } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
 import { useDo, useToast } from '../../ui/Toast';
 import { useBigText } from '../../ui/useBigText';
@@ -184,7 +184,7 @@ export default function ListsScreen() {
   return (
     <Screen>
       <View style={{ gap: 2 }}>
-        <Txt variant="head" size={32} accessibilityRole="header">Shopping list</Txt>
+        <TabTitle>Shopping list</TabTitle>
         <HomeLine detail={`${toBuy.length} to buy`} />
       </View>
 
