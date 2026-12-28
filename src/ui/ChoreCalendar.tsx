@@ -12,9 +12,12 @@ import { AddPill, Card, Chip, Divider, Row, SectionTitle, Txt } from './kit';
 import { UpkeepLine } from './UpkeepLine';
 import { useToggleChore } from './useToggleChore';
 
-type Kind = CalendarEntry['kind'];
+type Kind = CalendarEntry['kind'] | 'daily';
+/** Daily chores get a lighter mark, so they don't drown out everything else. */
+const markOf = (e: CalendarEntry): Kind => (e.kind === 'chore' && e.daily ? 'daily' : e.kind);
 const KINDS: { kind: Kind; label: string; count(n: number): string }[] = [
   { kind: 'chore', label: 'Chore', count: (n) => (n === 1 ? '1 chore' : `${n} chores`) },
+  { kind: 'daily', label: 'Daily chore', count: (n) => (n === 1 ? '1 daily chore' : `${n} daily chores`) },
   { kind: 'upkeep', label: 'Upkeep', count: (n) => `${n} upkeep` },
   { kind: 'warranty', label: 'Warranty ends', count: (n) => (n === 1 ? '1 warranty ends' : `${n} warranties end`) },
 ];
@@ -24,6 +27,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 function Mark({ kind }: { kind: Kind }) {
   const c = useTheme().theme.colors;
   if (kind === 'chore') return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary }} />;
+  if (kind === 'daily') return <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: c.primary }} />;
   if (kind === 'upkeep') return <View style={{ width: 7, height: 7, backgroundColor: c.warmInk, transform: [{ rotate: '45deg' }] }} />;
   return <View style={{ width: 8, height: 8, borderWidth: 2, borderColor: c.danger }} />;
 }
@@ -97,8 +101,8 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
             {week.map((d, j) => {
               if (!d) return <View key={j} style={{ flex: 1 }} />;
               const on = d === picked;
-              const marked = (days.get(d) ?? []).filter((e) => !e.daily);
-              const kinds = KINDS.map((k) => ({ ...k, n: marked.filter((e) => e.kind === k.kind).length })).filter((k) => k.n);
+              const marked = days.get(d) ?? [];
+              const kinds = KINDS.map((k) => ({ ...k, n: marked.filter((e) => markOf(e) === k.kind).length })).filter((k) => k.n);
               return (
                 <Pressable
                   key={d}
@@ -111,14 +115,14 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
                   <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primary : 'transparent', borderWidth: d === now && !on ? 2 : 0, borderColor: c.primary }}>
                     <Txt variant={d === now ? 'heavy' : 'bold'} size={15} color={on ? c.onPrimary : d < now ? c.muted : c.ink}>{Number(d.slice(8))}</Txt>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 4, height: 9, alignItems: 'center' }}>{kinds.map((k) => <Mark key={k.kind} kind={k.kind} />)}</View>
+                  <View style={{ flexDirection: 'row', gap: 2, height: 9, alignItems: 'center' }}>{kinds.map((k) => <Mark key={k.kind} kind={k.kind} />)}</View>
                 </Pressable>
               );
             })}
           </View>
         ))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, rowGap: 2, paddingTop: 8, paddingBottom: 4 }}>
-          {KINDS.map((k) => (
+          {KINDS.filter((k) => k.kind !== 'daily' || snapshot.chores.some((ch) => ch.repeatEveryDays === 1 && ch.nextDue)).map((k) => (
             <View key={k.kind} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Mark kind={k.kind} />
               <Txt size={13} color={c.muted}>{k.label}</Txt>

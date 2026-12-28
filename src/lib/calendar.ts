@@ -7,7 +7,7 @@ export type CalendarEntry = {
   id: string;
   /** A later repeat. It moves if the one before is done early or late. */
   expected: boolean;
-  /** Comes round every day, so it isn't worth a mark on every day. */
+  /** Comes round every day, so it gets a lighter mark. */
   daily: boolean;
 };
 
