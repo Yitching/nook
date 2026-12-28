@@ -4,6 +4,7 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { findProduct, rememberProduct } from '../lib/products';
+import { asSeparate, countOf, separateByDefault } from '../lib/separate';
 import { readAmount } from '../lib/shopping';
 import { SHELF_LIFE_CHOICES, expiryDate as lastGoodDay, useBySentence as sentenceForUseBy } from '../lib/expiry';
 import { useTheme } from '../theme/ThemeProvider';
@@ -11,6 +12,7 @@ import { Icon, Mascot } from '../ui/art';
 import { Button, Card, Field, Message, Pill, Screen, Toggle, Txt } from '../ui/kit';
 import { BarcodeScanner, canScanBarcodes } from '../ui/BarcodeScanner';
 import { DateField, FOOD_DATES } from '../ui/DateField';
+import { SeparateRow } from '../ui/SeparateRow';
 import { FormHeader } from '../ui/FormHeader';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
 import { useToast } from '../ui/Toast';
@@ -31,6 +33,7 @@ export default function AddItemScreen() {
   const [openedText, setOpenedText] = useState(formatDay(editing?.openedOn ?? today()));
   const [shelfLife, setShelfLife] = useState<number>(editing?.daysGoodAfterOpening ?? 7);
   const [isPrivate, setPrivate] = useState(editing?.visibility === 'private');
+  const [separate, setSeparate] = useState<boolean | null>(null);
   const [more, setMore] = useState(!!editing);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
@@ -42,6 +45,10 @@ export default function AddItemScreen() {
   const openedOn = opened ? parseUserDate(openedText, { past: true }) : null;
   const expiryBad = expiryText.trim() !== '' && !expiryDate;
   const openedBad = opened && !openedOn;
+  // "Rice 5kg" can go in the first box, as it can on the shopping list.
+  const read = !editing && !quantity.trim() ? readAmount(name) : { name: name.trim(), quantity: quantity.trim() || null };
+  const several = editing ? null : countOf(read.quantity);
+  const apart = !!several && (separate ?? separateByDefault(read.name, read.quantity));
   const missing = !name.trim() ? 'Type a name first.' : expiryBad || openedBad ? 'Check the date first.' : null;
   const others = (snapshot?.members.length ?? 1) - 1;
 
@@ -75,16 +82,17 @@ export default function AddItemScreen() {
     try {
       // An unopened item can already know how long it lasts once open; keep that.
       const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
-      // "Rice 5kg" can go in the first box, as it can on the shopping list.
-      const read = !editing && !quantity.trim() ? readAmount(name) : { name: name.trim(), quantity: quantity.trim() || null };
       const details = { name: read.name, ...(read.quantity !== (editing?.quantity ?? null) ? { quantity: read.quantity } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening };
       await act(async (b) => {
         if (editing) await b.updateItem(editing.homeId, editing.id, details);
-        else await b.addItem(activeHome!.id, { ...details, private: isPrivate });
+        else {
+          const item = { ...details, private: isPrivate };
+          for (const one of apart ? asSeparate(item) : [item]) await b.addItem(activeHome!.id, one);
+        }
       });
       if (barcode) await rememberProduct(barcode, read.name);
       const useBy = lastGoodDay({ expiryDate, openedOn, daysGoodAfterOpening });
-      toast({ text: `${read.name}${!editing && read.quantity ? ` (${read.quantity})` : ''} ${editing ? 'saved' : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
+      toast({ text: `${read.name}${!editing && !apart && read.quantity ? ` (${read.quantity})` : ''} ${editing ? 'saved' : apart ? `added as ${several.count} items` : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -114,6 +122,7 @@ export default function AddItemScreen() {
               <Field label="How many" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} maxLength={30} />
             </View>
           </View>
+          {several ? <View style={{ paddingTop: 6 }}><SeparateRow name={read.name} count={several.count} value={apart} onChange={setSeparate} /></View> : null}
           {canScanBarcodes && !editing ? (
             <Pressable accessibilityRole="button" onPress={() => { setScanNote(null); setScanning(true); }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
               <Icon name="barcode" size={20} color={c.link} />
@@ -154,7 +163,7 @@ export default function AddItemScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
             <View style={{ flex: 1 }}>
               <Txt variant="heavy" size={15}>Already opened</Txt>
-              <Txt size={13} color={c.muted}>Lots of things expire sooner once open</Txt>
+              <Txt size={13} color={c.muted}>{apart ? 'Only one of them will be marked open' : 'Lots of things expire sooner once open'}</Txt>
             </View>
             <Toggle label="Already opened" value={opened} onChange={setOpened} />
           </View>

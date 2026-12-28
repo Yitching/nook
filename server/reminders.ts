@@ -96,6 +96,13 @@ function whenLabel(days: number): string {
 
 const list = (names: string[]) => (names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
 
+/** Two milks going off the same day are "2 × Milk (tomorrow)", not two entries. */
+function together(things: { name: string; when: string }[]): string[] {
+  const counts = new Map<string, number>();
+  for (const { name, when } of things) counts.set(`${name} (${when})`, (counts.get(`${name} (${when})`) ?? 0) + 1);
+  return [...counts].map(([text, n]) => (n > 1 ? `${n} × ${text}` : text));
+}
+
 /** The lines one person should see for one home today; empty when there's nothing. */
 export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
   const prefs = home.members.get(uid);
@@ -108,7 +115,7 @@ export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
       .map((i) => ({ item: i, days: daysLeft(i, on) }))
       .filter((r): r is { item: Item; days: number } => r.days !== null && r.days >= -1 && r.days <= EXPIRY_DAYS_AHEAD)
       .sort((a, b) => a.days - b.days);
-    if (soon.length) lines.push(`Use soon: ${list(soon.map((r) => `${r.item.name} (${whenLabel(r.days)})`))}`);
+    if (soon.length) lines.push(`Use soon: ${list(together(soon.map((r) => ({ name: r.item.name, when: whenLabel(r.days) }))))}`);
   }
 
   if (prefs.notifyChores) {

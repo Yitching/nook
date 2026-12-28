@@ -2,17 +2,19 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
-import type { ListItem } from '../data/types';
+import type { ListItem, NewItem } from '../data/types';
 import { addDays, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { guessPlace } from '../lib/putAway';
+import { asSeparate, countOf, separateByDefault } from '../lib/separate';
 import { useTheme } from '../theme/ThemeProvider';
 import { DateField, FOOD_DATES } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
 import { AddBar, Button, Card, Divider, Message, Pill, Row, Screen, Toggle, Txt } from '../ui/kit';
+import { SeparateRow } from '../ui/SeparateRow';
 import { useDo } from '../ui/Toast';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
 
-type Choice = { keep: boolean; locationId: string | null; dateText: string };
+type Choice = { keep: boolean; locationId: string | null; dateText: string; separate?: boolean };
 
 /** Moves what's in the trolley into Stock, and clears it off the shopping list. */
 export default function PutAwayScreen() {
@@ -33,6 +35,8 @@ export default function PutAwayScreen() {
 
   const homeId = activeHome.id;
   const kept = lines.filter((l) => choices[l.id].keep);
+  const separate = (l: ListItem) => choices[l.id].separate ?? separateByDefault(l.name, l.quantity);
+  const total = kept.reduce((n, l) => n + (separate(l) ? countOf(l.quantity)?.count ?? 1 : 1), 0);
   const bad = (id: string) => !!choices[id].dateText.trim() && !parseUserDate(choices[id].dateText);
   // Things in the fridge go off first, so their dates are one tap away.
   const kindOf = (id: string | null) => snapshot.locations.find((x) => x.id === id)?.kind;
@@ -50,12 +54,13 @@ export default function PutAwayScreen() {
         const ids: string[] = [];
         for (const l of kept) {
           const { locationId, dateText } = choices[l.id];
-          ids.push(await b.addItem(homeId, { name: l.name, quantity: l.quantity, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false }));
+          const item: NewItem = { name: l.name, quantity: l.quantity, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false };
+          for (const one of separate(l) ? asSeparate(item) : [item]) ids.push(await b.addItem(homeId, one));
         }
         await b.removeListItems(homeId, lines.map((l) => l.id));
         return ids;
       },
-      kept.length ? `${kept.length === 1 ? kept[0].name : `${kept.length} things`} added to Stock.` : 'Shopping cleared.',
+      kept.length ? `${total === 1 ? kept[0].name : `${total} things`} added to Stock.` : 'Shopping cleared.',
       async (b, ids) => {
         for (const id of ids) await b.deleteItem(homeId, id);
         await b.restoreListItems(homeId, lines.map((l) => l.id));
@@ -86,6 +91,7 @@ export default function PutAwayScreen() {
             const place = snapshot.locations.find((x) => x.id === locationId)?.name ?? 'No place';
             const about = keep ? `${place} · ${date ? `use by ${formatShortDay(date)}` : 'add a date'}` : 'Not going into Stock';
             const expanded = keep && open === l.id;
+            const n = countOf(l.quantity);
             return (
               <View key={l.id}>
                 {i > 0 ? <Divider /> : null}
@@ -117,6 +123,11 @@ export default function PutAwayScreen() {
                     })}
                   </View>
                 ) : null}
+                {keep && n ? (
+                  <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
+                    <SeparateRow name={l.name} count={n.count} value={separate(l)} onChange={(v) => set(l.id, { separate: v })} />
+                  </View>
+                ) : null}
                 {expanded ? (
                   <View style={{ gap: 12, paddingHorizontal: 14, paddingBottom: 14 }}>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -133,7 +144,7 @@ export default function PutAwayScreen() {
         </Card>
       </Screen>
       {discardSheet}
-      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear ticked'} busy={busy} bottom={14} onPress={save} />
+      <AddBar label={kept.length ? `Add ${total} ${total === 1 ? 'item' : 'items'} to Stock` : 'Clear ticked'} busy={busy} bottom={14} onPress={save} />
     </View>
   );
 }

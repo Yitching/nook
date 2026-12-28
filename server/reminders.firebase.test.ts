@@ -59,6 +59,7 @@ beforeAll(async () => {
   const item = { locationId: null, openedOn: null, daysGoodAfterOpening: null };
   await alice.backend.addItem(homeId, { ...item, name: 'Milk', expiryDate: addDays(t, 1), private: false });
   await alice.backend.addItem(homeId, { ...item, name: 'Rice', expiryDate: addDays(t, 60), private: false });
+  for (let i = 0; i < 2; i++) await alice.backend.addItem(homeId, { ...item, name: 'Tofu', expiryDate: addDays(t, 2), private: true });
   await bob.backend.addItem(homeId, { ...item, name: 'Bob’s yoghurt', expiryDate: t, private: true });
   await alice.backend.addChore(homeId, { title: 'Take out the bins', assigneeId: alice.uid(), points: 1, repeatEveryDays: 7 });
   await alice.backend.addUpkeep(homeId, { title: 'Fridge', kind: 'warranty', repeatEveryMonths: null, nextDue: addDays(t, 7), notes: null });
@@ -96,6 +97,9 @@ describe('morning reminders', () => {
     expect(forAlice).toHaveLength(1);
     expect(forAlice[0].title).toBe(`nook · Flat ${run}`);
     expect(forAlice[0].body).toContain('Use soon: Milk (tomorrow)');
+    // Two of the same, going off the same day, are said once.
+    expect(forAlice[0].body).toMatch(/2 × Tofu \(/);
+    expect(forAlice[0].body.match(/Tofu/g)).toHaveLength(1);
     expect(forAlice[0].body).not.toContain('Rice');
     // Bob's private yoghurt is his alone.
     expect(forAlice[0].body).not.toContain('yoghurt');

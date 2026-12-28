@@ -15,7 +15,7 @@ Built with Expo (React Native, iOS, Android and web). Data lives in Firebase, an
   - Items by place (fridge, freezer, pantry, bathroom).
   - A use-by date that takes the earlier of the printed date and "good for N days once opened".
   - Grouped into expired, this week and later.
-  - Mark items used or binned. Using something up can add it straight to the shopping list. What left Stock can be put back for 30 days.
+  - Mark items used or binned. Using something up can add it straight to the shopping list. What left Stock can be put back for 30 days. "Milk 2" can be tracked as two milks, each with its own opened and use-by date.
   - Items can be **private**: only you see them, even inside a shared home. The server's security rules enforce this.
 - **Shopping list**, shared by the home: add things with a quantity, tick them off in the shop, then put them away into Stock in one go. Things you used up lately are suggested.
 - **Chores**: repeating chores with an assignee and points. Ticking one off moves it to its next date, and you can undo your own tick. A calendar shows the month's chores, upkeep and warranties, with later repeats worked out from the next date.

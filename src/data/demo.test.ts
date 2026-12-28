@@ -1,3 +1,4 @@
+import { splitItem, unsplitItem } from '../lib/separate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemoBackend } from './demo';
 import { homeProgress, stockRows, todaysChores } from './derive';
@@ -140,6 +141,17 @@ describe('today helpers on the sample data', () => {
     list = (await demo.loadHome('h-family')).listItems;
     expect(list.some((l) => l.checked)).toBe(false);
     expect(list.length).toBeGreaterThan(0);
+  });
+
+  it('splits an opened pair into two, with only one open, and puts it back', async () => {
+    const id = await demo.addItem('h-family', { name: 'Soy milk', quantity: '2', locationId: null, expiryDate: '2027-03-01', openedOn: today(), daysGoodAfterOpening: 7, private: true });
+    const milks = async () => (await demo.loadHome('h-family')).items.filter((i) => i.name === 'Soy milk');
+    const [before] = await milks();
+    const added = await splitItem(demo, before);
+    expect((await milks()).map((i) => [i.quantity, i.openedOn, i.expiryDate, i.visibility])).toEqual([[null, today(), '2027-03-01', 'private'], [null, null, '2027-03-01', 'private']]);
+    await unsplitItem(demo, before, added);
+    expect(await milks()).toEqual([before]);
+    await demo.deleteItem('h-family', id);
   });
 
   it('tracks upkeep and moves a repeating job on when done', async () => {
