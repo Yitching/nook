@@ -3,7 +3,7 @@ import type { Auth } from 'firebase/auth';
 import { deleteDoc, doc, serverTimestamp, setDoc, type Firestore } from 'firebase/firestore';
 import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { registerServiceWorker } from '../../lib/serviceWorker';
-import type { DeviceNotifications } from '../backend';
+import { NotAllowedError, type DeviceNotifications } from '../backend';
 
 const STORAGE_KEY = 'nook-device';
 
@@ -14,6 +14,20 @@ function isIOS(): boolean {
 
 function isInstalled(): boolean {
   return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+}
+
+/** Websites can't open the phone's settings page, so spell out the way there. */
+function stepsToAllow(): string[] {
+  if (isIOS()) return ['Open your iPhone’s Settings app.', 'Tap Notifications, then nook.', 'Turn on Allow Notifications.', 'Come back to nook.'];
+  const android = /Android/.test(navigator.userAgent);
+  if (android && isInstalled()) {
+    return ['Go to your Home Screen, then press and hold the nook icon.', 'Tap App info (or the ⓘ).', 'Tap Notifications and turn them on.', 'Come back to nook.'];
+  }
+  return [
+    `${android ? 'Tap' : 'Click'} the icon just left of the web address.`,
+    `${android ? 'Tap Permissions, then' : 'Find'} Notifications, and choose Allow.`,
+    'Come back to nook.',
+  ];
 }
 
 async function idFor(token: string): Promise<string> {
@@ -94,9 +108,30 @@ export function makeNotifications({ app, auth, db }: { app: FirebaseApp; auth: A
         return { ok: false, reason: 'This browser can’t show notifications from nook.' };
       }
       if (Notification.permission === 'denied') {
-        return { ok: false, reason: 'Notifications are blocked for nook. Allow them in your browser’s site settings, then come back.' };
+        return { ok: false, reason: 'Notifications are blocked for nook.', steps: stepsToAllow() };
       }
       return { ok: true };
+    },
+
+    async isAllowed() {
+      return Notification.permission === 'granted';
+    },
+
+    onAllowedChange(callback) {
+      let status: PermissionStatus | null = null;
+      let stopped = false;
+      navigator.permissions
+        ?.query({ name: 'notifications' })
+        .then((s) => {
+          if (stopped) return;
+          status = s;
+          s.addEventListener('change', callback);
+        })
+        .catch(() => {});
+      return () => {
+        stopped = true;
+        status?.removeEventListener('change', callback);
+      };
     },
 
     async isEnabled() {
@@ -117,10 +152,10 @@ export function makeNotifications({ app, auth, db }: { app: FirebaseApp; auth: A
       if (!uid) throw new Error('Please sign in again.');
       const permission = await within(30_000, Notification.requestPermission()).catch(() => 'default' as const);
       if (permission === 'denied') {
-        throw new Error('Notifications are blocked for nook. Allow them in your browser’s site settings, then open nook again.');
+        throw new NotAllowedError('Notifications are blocked for nook.', stepsToAllow());
       }
       if (permission !== 'granted') {
-        throw new Error('Your phone hasn’t allowed notifications yet. Try again and tap Allow. If nothing pops up, allow them in your browser’s site settings.');
+        throw new NotAllowedError('Notifications aren’t allowed yet. Try the switch again and choose Allow.', stepsToAllow());
       }
       let t: string;
       try {

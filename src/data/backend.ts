@@ -20,10 +20,23 @@ export type SignInMethods =
       sendPasswordReset(email: string): Promise<void>;
     };
 
+/** Notifications aren't allowed on this device; steps say how to allow them. */
+export class NotAllowedError extends Error {
+  steps: string[];
+  constructor(message: string, steps: string[]) {
+    super(message);
+    this.steps = steps;
+  }
+}
+
 /** Push notifications on this device, where the backend and device support them. */
 export interface DeviceNotifications {
   /** Whether this device can get notifications from nook at all, and if not, why. */
-  availability(): Promise<{ ok: true } | { ok: false; reason: string }>;
+  availability(): Promise<{ ok: true } | { ok: false; reason: string; steps?: string[] }>;
+  /** Whether this device already lets nook show notifications. */
+  isAllowed(): Promise<boolean>;
+  /** Calls back when that changes, where the browser says so. Returns an unsubscribe function. */
+  onAllowedChange(callback: () => void): () => void;
   /** Whether this device is currently signed up for notifications. */
   isEnabled(): Promise<boolean>;
   /** Asks permission if needed, then signs this device up. */
