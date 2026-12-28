@@ -22,6 +22,7 @@ export default function AddItemScreen() {
   const { id, place } = useLocalSearchParams<{ id?: string; place?: string }>();
   const [editing] = useState(() => snapshot?.items.find((i) => i.id === id && i.status === 'active') ?? null);
   const [name, setName] = useState(editing?.name ?? '');
+  const [quantity, setQuantity] = useState(editing?.quantity ?? '');
   const [locationId, setLocationId] = useState<string | null>(editing ? editing.locationId : snapshot?.locations.find((l) => l.id === place)?.id ?? snapshot?.locations[0]?.id ?? null);
   const [expiryText, setExpiryText] = useState(editing?.expiryDate ? formatDay(editing.expiryDate) : '');
   const [opened, setOpened] = useState(!!editing?.openedOn);
@@ -44,9 +45,9 @@ export default function AddItemScreen() {
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/stock'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const toast = useToast();
-  const [start] = useState(() => JSON.stringify([name, expiryText, opened, openedText, shelfLife, locationId]));
+  const [start] = useState(() => JSON.stringify([name, quantity, expiryText, opened, openedText, shelfLife, locationId]));
   const { requestClose, discardSheet } = useDiscardGuard(
-    editing ? start !== JSON.stringify([name, expiryText, opened, openedText, shelfLife, locationId]) : !!name.trim() || !!expiryText.trim(),
+    editing ? start !== JSON.stringify([name, quantity, expiryText, opened, openedText, shelfLife, locationId]) : !!name.trim() || !!expiryText.trim(),
     close,
   );
 
@@ -71,7 +72,7 @@ export default function AddItemScreen() {
     try {
       // An unopened item can already know how long it lasts once open; keep that.
       const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
-      const details = { name, locationId, expiryDate, openedOn, daysGoodAfterOpening };
+      const details = { name, ...(quantity.trim() !== (editing?.quantity ?? '') ? { quantity: quantity.trim() || null } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening };
       await act(async (b) => {
         if (editing) await b.updateItem(editing.homeId, editing.id, details);
         else await b.addItem(activeHome!.id, { ...details, private: isPrivate });
@@ -100,7 +101,14 @@ export default function AddItemScreen() {
       <FormHeader title={editing ? 'Edit item' : 'Add item'} onClose={requestClose} />
 
         <View style={{ gap: 6 }}>
-          <Field ref={nameField} label="Name" value={name} onChangeText={(v) => { setName(v); setError(null); }} error={error === 'Type a name first.' ? error : null} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Field ref={nameField} label="Name" value={name} onChangeText={(v) => { setName(v); setError(null); }} error={error === 'Type a name first.' ? error : null} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
+            </View>
+            <View style={{ width: 84 }}>
+              <Field label="Qty" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} placeholder="2" maxLength={30} />
+            </View>
+          </View>
           {canScanBarcodes && !editing ? (
             <Pressable accessibilityRole="button" onPress={() => { setScanNote(null); setScanning(true); }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>
               <Icon name="barcode" size={20} color={c.link} />
@@ -158,7 +166,7 @@ export default function AddItemScreen() {
 
         <View style={{ gap: 8 }}>
           <Txt variant="heavy" size={15}>Who can see it</Txt>
-          {editing ? null : <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.track }}>
+          {editing ? null : <View accessibilityRole="radiogroup" accessibilityLabel="Who can see it" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.track }}>
             {[
               { label: 'Everyone here', value: false },
               { label: 'Only me', value: true },

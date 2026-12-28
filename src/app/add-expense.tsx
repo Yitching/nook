@@ -118,7 +118,10 @@ export default function AddExpenseScreen() {
           label={confirmDelete ? 'Tap again to delete for everyone' : editing.billId ? 'Undo this payment' : 'Delete expense'}
           onPress={() => {
             if (busy) return;
-            if (confirmDelete) run((b) => b.deleteExpense(editing.homeId, editing.id), editing.billId ? `${editing.title} payment undone.` : `${editing.title} deleted.`);
+            if (confirmDelete) run((b) => b.deleteExpense(editing.homeId, editing.id), editing.billId ? `${editing.title} payment undone.` : `${editing.title} deleted.`, (b) => {
+      const { homeId, billId, title: was, amountCents: cents, paidBy: by, paidOn: day } = editing;
+      return billId ? b.payBill(homeId, billId, { amountCents: cents, paidBy: by, paidOn: day }) : b.addExpense(homeId, { title: was, amountCents: cents, paidBy: by, paidOn: day });
+    });
             else setConfirmDelete(true);
           }}
         />

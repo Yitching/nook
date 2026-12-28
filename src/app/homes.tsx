@@ -55,8 +55,8 @@ export default function HomesSheet() {
                     {fun ? <Mascot size={48} body={i % 2 ? '#FFFFFF' : undefined} roof={i % 2 ? c.primary : undefined} /> : <Icon name="home" size={24} color={i % 2 ? c.warmInk : c.link} />}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Txt variant="head" size={18} numberOfLines={1}>{h.name}</Txt>
-                    <Txt variant="bold" size={13} color={c.muted} numberOfLines={1}>{h.memberNames.join(', ')}</Txt>
+                    <Txt variant="head" size={18}>{h.name}</Txt>
+                    <Txt variant="bold" size={13} color={c.muted}>{h.memberNames.join(', ')}</Txt>
                   </View>
                   {current ? (
                     <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>

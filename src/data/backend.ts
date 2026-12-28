@@ -112,7 +112,9 @@ export interface Backend {
   updateListItem(homeId: string, listItemId: string, name: string, quantity: string | null): Promise<void>;
   setListItemChecked(homeId: string, listItemId: string, checked: boolean): Promise<void>;
   deleteListItem(homeId: string, listItemId: string): Promise<void>;
-  clearCheckedListItems(homeId: string): Promise<void>;
+  /** Takes lines off the list. They can be put back, just as they were, for a day. */
+  removeListItems(homeId: string, listItemIds: string[]): Promise<void>;
+  restoreListItems(homeId: string, listItemIds: string[]): Promise<void>;
 
   addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
   updateUpkeep(homeId: string, upkeepId: string, upkeep: NewUpkeep): Promise<void>;

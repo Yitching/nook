@@ -28,7 +28,7 @@ export function ItemSheet({ row, onClose }: { row: StockRow | null; onClose(): v
     const ok = await change(
       async (b) => {
         await b.finishItem(homeId, id, how);
-        return buyAgain && !listed ? b.addListItem(homeId, name, null) : undefined;
+        return buyAgain && !listed ? b.addListItem(homeId, name, item.quantity) : undefined;
       },
       how === 'deleted' ? `${name} deleted.` : how === 'binned' ? `${name} binned.` : buyAgain ? `${name} used up, and on the shopping list.` : `${name} used up.`,
       async (b, lineId) => {
@@ -43,7 +43,7 @@ export function ItemSheet({ row, onClose }: { row: StockRow | null; onClose(): v
   return (
     <Sheet visible onClose={onClose} title={item.name}>
       <Txt size={15} color={c.muted}>
-        {describeItem(row)}
+        {item.quantity ? `${item.quantity} · ` : ''}{describeItem(row)}
         {row.useBy ? ` · use by ${formatDay(row.useBy)}` : ''}
         {item.visibility === 'private' ? ' · only you can see this' : ''}
       </Txt>

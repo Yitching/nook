@@ -136,7 +136,7 @@ describe('today helpers on the sample data', () => {
     list = (await demo.loadHome('h-family')).listItems;
     expect(list.find((l) => l.id === milk.id)).toMatchObject({ checked: true, checkedBy: 'u-you' });
 
-    await demo.clearCheckedListItems('h-family');
+    await demo.removeListItems('h-family', list.filter((l) => l.checked).map((l) => l.id));
     list = (await demo.loadHome('h-family')).listItems;
     expect(list.some((l) => l.checked)).toBe(false);
     expect(list.length).toBeGreaterThan(0);

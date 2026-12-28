@@ -1,6 +1,6 @@
 import { Link, router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { homeProgress, stockRows, todaysChores, type StockRow } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { billDueLabel, billsDueSoon } from '../../lib/bills';
@@ -35,6 +35,7 @@ export default function TodayScreen() {
   const { snapshot, me } = useNook();
   const toggleChore = useToggleChore();
   const { big: tight, probe } = useBigText();
+  const { height } = useWindowDimensions();
   const [picked, setPicked] = useState<StockRow | null>(null);
   const { theme, fun } = useTheme();
   const c = theme.colors;
@@ -92,7 +93,7 @@ export default function TodayScreen() {
         </Card>
       ) : (
         <View style={{ gap: 4 }}>
-          <Txt variant="head" size={32} accessibilityRole="header">{greeting(new Date().getHours())}</Txt>
+          <Txt variant="head" size={height < 700 ? 26 : 32} accessibilityRole="header">{greeting(new Date().getHours())}</Txt>
           <Txt size={15} color={c.muted}>
             {[
               formatShortDay(todayDate),
@@ -111,7 +112,7 @@ export default function TodayScreen() {
             accessibilityRole="button"
             accessibilityLabel={a.name}
             onPress={() => router.push(a.href)}
-            style={{ flexGrow: 1, flexBasis: tight ? '40%' : 74, minHeight: tight ? 48 : 64, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ flexGrow: 1, flexBasis: tight ? '40%' : 74, minHeight: tight || height < 700 ? 48 : 64, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <Icon name="plus" size={18} color={c.link} strokeWidth={2.6} />
             <Txt variant="heavy" size={13}>{a.label}</Txt>

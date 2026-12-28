@@ -7,7 +7,8 @@ import { today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon } from '../../ui/art';
 import { ItemSheet } from '../../ui/ItemSheet';
-import { AddBar, Card, Divider, Field, Message, Pill, Row, Screen, Txt } from '../../ui/kit';
+import { AddBar, Button, Card, Divider, Field, Message, Pill, Row, Screen, Txt } from '../../ui/kit';
+import { useBigText } from '../../ui/useBigText';
 import { HomeLine, ItemRow } from '../../ui/parts';
 
 const GROUPS = [
@@ -19,6 +20,7 @@ const GROUPS = [
 
 export default function StockScreen() {
   const { snapshot } = useNook();
+  const { big, probe } = useBigText();
   const { theme } = useTheme();
   const c = theme.colors;
   const [location, setLocation] = useState<string | null>(null);
@@ -49,6 +51,8 @@ export default function StockScreen() {
           ))}
         </ScrollView>
 
+        {probe}
+        {big ? <Button label={place ? `Add to ${place.name}` : 'Add an item'} onPress={() => router.push(place ? `/add-item?place=${encodeURIComponent(place.id)}` : '/add-item')} /> : null}
         {shown.length === 0 ? (
           <Message
             title={rows.length === 0 ? 'Nothing tracked yet' : q ? `No “${query.trim()}”${place ? ` in ${place.name}` : ''}` : `Nothing in the ${place?.name.toLowerCase()}`}
@@ -89,7 +93,7 @@ export default function StockScreen() {
         )}
       </Screen>
 
-      <AddBar label={place ? `Add to ${place.name}` : 'Add an item'} onPress={() => router.push(place ? `/add-item?place=${encodeURIComponent(place.id)}` : '/add-item')} />
+      {big ? null : <AddBar label={place ? `Add to ${place.name}` : 'Add an item'} onPress={() => router.push(place ? `/add-item?place=${encodeURIComponent(place.id)}` : '/add-item')} />}
       <ItemSheet row={picked} onClose={() => setPicked(null)} />
     </View>
   );

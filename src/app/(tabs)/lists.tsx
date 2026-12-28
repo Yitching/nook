@@ -1,10 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
-import type { Backend } from '../../data/backend';
 import { useNook } from '../../data/NookProvider';
 import type { ListItem } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
+import { guessPlace } from '../../lib/putAway';
 import { readList } from '../../lib/shopping';
 import { Icon, Mascot } from '../../ui/art';
 import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
@@ -49,7 +49,7 @@ export default function ListsScreen() {
   const finishedNames = useMemo(
     () =>
       (snapshot?.items ?? [])
-        .filter((i) => i.status !== 'active' && i.visibility === 'shared')
+        .filter((i) => i.status === 'used' && i.visibility === 'shared' && !/leftover/i.test(i.name))
         .sort((a, b) => ((a.finishedOn ?? '') < (b.finishedOn ?? '') ? 1 : -1))
         .map((i) => i.name),
     [snapshot],
@@ -94,12 +94,12 @@ export default function ListsScreen() {
     setAdding(false);
   };
 
-  const putBack = async (b: Backend, lines: ListItem[]) => {
-    for (const l of lines) {
-      const id = await b.addListItem(homeId, l.name, l.quantity);
-      if (l.checked) await b.setListItemChecked(homeId, id, true);
-    }
+  const remove = (lines: ListItem[], said: string) => {
+    const ids = lines.map((l) => l.id);
+    return change((b) => b.removeListItems(homeId, ids), said, (b) => b.restoreListItems(homeId, ids));
   };
+  const clear = () => remove(inTrolley, `${inTrolley.length} ${inTrolley.length === 1 ? 'thing' : 'things'} cleared.`);
+  const toKeep = inTrolley.filter((l) => guessPlace(l.name, snapshot.items, snapshot.locations).keep).length;
 
   const runEdit = async (change: Parameters<typeof act>[0]) => {
     setSaving(true);
@@ -122,12 +122,12 @@ export default function ListsScreen() {
   const line = (l: ListItem, i: number) => (
     <View key={l.id}>
       {i > 0 ? <Divider /> : null}
-      <Row>
+      <Row style={width < 280 ? { flexWrap: 'wrap' } : null}>
         <Pressable
           accessibilityRole="checkbox"
           aria-checked={l.checked}
           accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}`}
-          onPress={() => change((b) => b.setListItemChecked(homeId, l.id, !l.checked))}
+          onPress={() => { setAddError(null); change((b) => b.setListItemChecked(homeId, l.id, !l.checked)); }}
           style={{ minHeight: 48, minWidth: 56, marginVertical: -4, marginLeft: -14, marginRight: -12, paddingLeft: 14, justifyContent: 'center' }}
         >
           <View
@@ -143,7 +143,7 @@ export default function ListsScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Edit ${l.name}`}
           onPress={() => { setEditError(null); setEditing({ id: l.id, name: l.name, quantity: l.quantity ?? '' }); }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minHeight: 44 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1, flexShrink: 1, flexBasis: 60, minHeight: 44 }}
         >
           <View style={{ flex: 1 }}>
             <Txt variant="heavy" size={15} color={l.checked ? c.muted : c.ink} style={l.checked ? { textDecorationLine: 'line-through' } : null}>
@@ -157,8 +157,8 @@ export default function ListsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Remove ${l.name}`}
-          onPress={() => change((b) => b.deleteListItem(homeId, l.id), `${l.name} removed.`, (b) => putBack(b, [l]))}
-          style={{ width: 48, height: 48, marginVertical: -4, marginRight: -12, alignItems: 'center', justifyContent: 'center' }}
+          onPress={() => remove([l], `${l.name} removed.`)}
+          style={{ width: 48, height: 48, marginVertical: -4, marginRight: -12, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center' }}
         >
           <Icon name="close" size={19} color={c.ink} />
         </Pressable>
@@ -210,6 +210,8 @@ export default function ListsScreen() {
           <SectionTitle>To buy</SectionTitle>
           <Card>{toBuy.map(line)}</Card>
         </View>
+      ) : inTrolley.length > 0 ? (
+        <Txt size={15} color={c.muted}>Nothing left to buy.</Txt>
       ) : (
         <Card innerStyle={{ padding: 20, gap: 10, alignItems: 'center' }}>
           {fun ? <Mascot size={64} /> : <Icon name="cart" size={32} color={c.muted} />}
@@ -223,17 +225,12 @@ export default function ListsScreen() {
       {inTrolley.length > 0 ? (
         <View style={{ gap: 8 }}>
           <SectionTitle
-            right={
-              <TextAction
-                label="Clear ticked"
-                onPress={() => change((b) => b.clearCheckedListItems(homeId), `${inTrolley.length} ${inTrolley.length === 1 ? 'thing' : 'things'} cleared.`, (b) => putBack(b, inTrolley))}
-              />
-            }
+            right={toKeep ? <TextAction label="Clear ticked" onPress={clear} /> : null}
           >
             In the trolley
           </SectionTitle>
+          {toKeep ? <Button label="Put away into Stock" onPress={() => router.push('/put-away')} /> : <Button kind="soft" label="Clear ticked" onPress={clear} />}
           <Card>{inTrolley.map(line)}</Card>
-          <Button label="Put away into Stock" onPress={() => router.push('/put-away')} />
         </View>
       ) : null}
 

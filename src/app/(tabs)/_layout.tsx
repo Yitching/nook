@@ -21,8 +21,8 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { big, probe } = useBigText();
-  // Words that don't fit are worse than none: then only the open tab says its name.
-  const words = !big || width >= 320 && width < 340;
+  // Below this (a page zoomed right in) the names can't fit, so only the open tab says its own.
+  const words = width >= 250;
   const c = theme.colors;
   const { hardShadow: hard, softShadow, borderWidth } = theme.shape;
   const radius = 26;
@@ -85,7 +85,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 }}
               >
                 <Icon name={tab.icon} size={22} color={color} />
-                {words || focused ? <Txt variant={focused ? 'heavy' : 'bold'} size={big ? 12 : 13} numberOfLines={1} color={focused ? c.ink : c.muted}>{tab.label}</Txt> : null}
+                {words || focused ? <Txt variant={focused ? 'heavy' : 'bold'} size={big ? 12 : 13} style={big ? { letterSpacing: -0.3 } : null} numberOfLines={1} color={focused ? c.ink : c.muted}>{tab.label}</Txt> : null}
               </Pressable>
             );
           })}

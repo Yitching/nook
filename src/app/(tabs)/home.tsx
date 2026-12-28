@@ -81,9 +81,9 @@ export default function HomeSettingsScreen() {
             return (
               <View key={m.userId}>
                 {i > 0 ? <Divider /> : null}
-                <Row>
+                <Row style={{ flexWrap: 'wrap' }}>
                   <Avatar name={isMe ? 'You' : m.displayName} index={i} />
-                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 60, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Txt variant="heavy" size={15}>{isMe ? 'You' : m.displayName}</Txt>
                     {fun && top === m.userId ? <Crown /> : null}
                   </View>

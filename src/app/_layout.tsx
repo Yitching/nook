@@ -10,11 +10,13 @@ import { Button, Message, Screen } from '../ui/kit';
 import { HomeSetup } from '../screens/HomeSetup';
 import { ToastProvider } from '../ui/Toast';
 import { SignIn } from '../screens/SignIn';
+import { fixKeyboard } from '../lib/keyboard';
 import { registerServiceWorker } from '../lib/serviceWorker';
 
 export default function RootLayout() {
   useEffect(() => {
     registerServiceWorker();
+    return fixKeyboard();
   }, []);
   const [fontsLoaded, fontError] = useFonts(FONT_MAP);
   return (

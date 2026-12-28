@@ -153,7 +153,12 @@ describe('Firebase backend', () => {
     await alice.backend.setListItemChecked(homeId, list[0].id, true);
     list = (await bob.backend.loadHome(homeId)).listItems;
     expect(list[0]).toMatchObject({ checked: true, checkedBy: alice.auth.currentUser!.uid });
-    await bob.backend.clearCheckedListItems(homeId);
+    // Taken off, and put back just as it was, whoever does it.
+    await bob.backend.removeListItems(homeId, [list[0].id]);
+    expect((await alice.backend.loadHome(homeId)).listItems).toEqual([]);
+    await alice.backend.restoreListItems(homeId, [list[0].id]);
+    expect((await alice.backend.loadHome(homeId)).listItems).toEqual(list);
+    await bob.backend.removeListItems(homeId, [list[0].id]);
     expect((await alice.backend.loadHome(homeId)).listItems).toEqual([]);
     // Bob's changes reached Alice's listener.
     await new Promise((r) => setTimeout(r, 300));

@@ -43,6 +43,8 @@ export type Item = {
   homeId: string;
   locationId: string | null;
   name: string;
+  /** As typed, like on the shopping list: "2 packs". */
+  quantity: string | null;
   expiryDate: DateOnly | null;
   openedOn: DateOnly | null;
   daysGoodAfterOpening: number | null;
@@ -146,6 +148,7 @@ export type HomeSnapshot = {
 
 export type NewItem = {
   name: string;
+  quantity?: string | null;
   locationId: string | null;
   expiryDate: DateOnly | null;
   openedOn: DateOnly | null;

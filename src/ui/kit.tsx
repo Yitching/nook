@@ -252,7 +252,7 @@ export function Field(props: TextInputProps & { label?: string; error?: string |
       ]}
     />
   );
-  if (!label && !error) return input;
+  // Always wrapped, so an error coming or going doesn't replace the box you're typing in.
   return (
     <View style={{ gap: 6 }}>
       {label ? <Txt variant="heavy" size={15}>{label}</Txt> : null}
@@ -292,12 +292,12 @@ export function TextAction({ label, name, onPress }: { label: string; name?: str
 }
 
 /** A bar under a list for adding to it. It never covers what's in the list. */
-export function AddBar({ label, busy, onPress }: { label: string; busy?: boolean; onPress(): void }) {
+export function AddBar({ label, busy, bottom = 6, onPress }: { label: string; busy?: boolean; bottom?: number; onPress(): void }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   return (
-    <View style={{ backgroundColor: theme.colors.bg, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 + insets.bottom }}>
+    <View style={{ backgroundColor: theme.colors.bg, paddingHorizontal: 20, paddingTop: 8, paddingBottom: bottom + insets.bottom }}>
       <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}><Button label={label} busy={busy} onPress={onPress} style={height < 700 ? { minHeight: 48 } : null} /></View>
     </View>
   );

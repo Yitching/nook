@@ -26,7 +26,7 @@ export function Hint({ id, text }: { id: string; text: string }) {
         }}
         style={{ minHeight: 44, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Txt variant="heavy" size={14} color={c.link}>Got it</Txt>
+        <Txt variant="heavy" size={14} style={{ textDecorationLine: 'underline' }}>Got it</Txt>
       </Pressable>
     </View>
   );

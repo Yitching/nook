@@ -9,29 +9,31 @@ import {
   type Auth,
 } from 'firebase/auth';
 import {
-  Timestamp,
   addDoc,
   arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
+  type DocumentData,
+  type DocumentReference,
+  type Firestore,
   getDoc,
   getDocs,
   onSnapshot,
   orderBy,
+  type Query,
   query,
+  type QueryDocumentSnapshot,
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
-  type DocumentData,
-  type DocumentReference,
-  type Firestore,
-  type Query,
-  type QueryDocumentSnapshot,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
 import { monthStart } from '../../lib/progress';
@@ -119,6 +121,7 @@ function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
     homeId,
     locationId: r.locationId ?? null,
     name: r.name,
+    quantity: r.quantity ?? null,
     expiryDate: r.expiryDate ?? null,
     openedOn: r.openedOn ?? null,
     daysGoodAfterOpening: r.daysGoodAfterOpening ?? null,
@@ -498,7 +501,7 @@ export class FirebaseBackend implements Backend {
           const r = c.data();
           return { id: c.id, choreId: r.choreId, userId: r.userId, points: r.points, completedOn: r.completedOn };
         }),
-        listItems: listItems.docs.map((l): ListItem => {
+        listItems: listItems.docs.filter((l) => !l.data({ serverTimestamps: 'estimate' }).removedAt).map((l): ListItem => {
           const r = l.data();
           return {
             id: l.id,
@@ -623,16 +626,27 @@ export class FirebaseBackend implements Backend {
     return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'listItems', listItemId)));
   }
 
-  clearCheckedListItems(homeId: string) {
+  removeListItems(homeId: string, ids: string[]) {
     return this.wrap(async () => {
-      const checked = await getDocs(query(collection(this.db, 'homes', homeId, 'listItems'), where('checked', '==', true)));
-      // A batch holds up to 500 writes.
-      for (let i = 0; i < checked.docs.length; i += 450) {
-        const batch = writeBatch(this.db);
-        checked.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
-        await batch.commit();
-      }
+      const lines = collection(this.db, 'homes', homeId, 'listItems');
+      await this.inBatches(ids, (batch, id) => batch.update(doc(lines, id), { removedAt: serverTimestamp() }));
+      // Yesterday's can go for good. If that fails, the next time will do.
+      const old = await getDocs(query(lines, where('removedAt', '<', Timestamp.fromMillis(Date.now() - 86_400_000)))).catch(() => null);
+      await this.inBatches(old?.docs ?? [], (batch, d) => batch.delete(d.ref)).catch(() => {});
     });
+  }
+
+  restoreListItems(homeId: string, ids: string[]) {
+    return this.wrap(() => this.inBatches(ids, (batch, id) => batch.update(doc(this.db, 'homes', homeId, 'listItems', id), { removedAt: deleteField() })));
+  }
+
+  /** A batch holds up to 500 writes. */
+  private async inBatches<T>(all: T[], write: (batch: WriteBatch, one: T) => void): Promise<void> {
+    for (let i = 0; i < all.length; i += 450) {
+      const batch = writeBatch(this.db);
+      all.slice(i, i + 450).forEach((one) => write(batch, one));
+      await batch.commit();
+    }
   }
 
   // ---- upkeep and warranties -----------------------------------------------------
@@ -808,6 +822,7 @@ export class FirebaseBackend implements Backend {
       const me = this.me();
       const added = await addDoc(collection(this.db, 'homes', homeId, 'items'), {
         name: input.name.trim().slice(0, 80),
+        ...(input.quantity?.trim() ? { quantity: input.quantity.trim().slice(0, 30) } : null),
         locationId: input.locationId,
         expiryDate: input.expiryDate,
         openedOn: input.openedOn,
@@ -836,6 +851,7 @@ export class FirebaseBackend implements Backend {
         if (!snap.exists() || snap.data().status !== 'active') throw new FriendlyError('That item is gone.');
         tx.update(ref, {
           name,
+          ...(input.quantity !== undefined ? { quantity: input.quantity?.trim().slice(0, 30) || null } : null),
           locationId: input.locationId,
           expiryDate: input.expiryDate,
           openedOn: input.openedOn,
@@ -866,9 +882,9 @@ export class FirebaseBackend implements Backend {
       const ref = doc(this.db, 'homes', homeId, 'items', item.id);
       const back = { status: 'active', finishedAt: null, finishedMonth: null, finishedBy: null };
       if ((await this.itemExists(ref))) return updateDoc(ref, back);
-      const { name, locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId } = item;
+      const { name, quantity, locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId } = item;
       await setDoc(ref, {
-        name, locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId, ...back,
+        name, ...(quantity ? { quantity } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId, ...back,
         createdBy: me, createdAt: serverTimestamp(),
       });
     });

@@ -9,7 +9,7 @@ import {
 import {
   Timestamp,
   collection,
-  deleteDoc,
+  deleteDoc, deleteField,
   doc,
   getDoc,
   getDocs,
@@ -170,6 +170,12 @@ describe('private items', () => {
   it('you cannot take over a shared item', async () => {
     await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { visibility: 'private', ownerId: 'bob' }));
   });
+  it('an item can say how much there is', async () => {
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { quantity: '2 packs' }));
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { quantity: null }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { quantity: 3 }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { quantity: 'x'.repeat(31) }));
+  });
   it('you cannot touch someone else’s private item', async () => {
     await assertFails(updateDoc(doc(bob(), 'homes/h1/items/alicePrivate'), { name: 'Mine' }));
     await assertFails(deleteDoc(doc(bob(), 'homes/h1/items/alicePrivate')));
@@ -305,7 +311,12 @@ describe('shopping list', () => {
     await assertSucceeds(setDoc(doc(d, 'homes/h1/listItems/l1'), line()));
     await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/listItems/l1'), { checked: true, checkedBy: 'alice', checkedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(d, 'homes/h1/listItems/l1'), { checked: false, checkedBy: null, checkedAt: null }));
-    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/listItems/l1')));
+    const l1 = doc(alice(), 'homes/h1/listItems/l1');
+    await assertFails(updateDoc(l1, { removedAt: 'now' }));
+    await assertFails(updateDoc(doc(eve(), 'homes/h1/listItems/l1'), { removedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(l1, { removedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(l1, { removedAt: deleteField() }));
+    await assertSucceeds(deleteDoc(l1));
   });
   it('outsiders cannot read or add to the list', async () => {
     await assertFails(getDocs(collection(eve(), 'homes/h1/listItems')));

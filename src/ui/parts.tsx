@@ -16,7 +16,7 @@ export function HomeSwitcherPill() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${activeHome?.name ?? 'Home'}. Switch home`}
-        style={StyleSheet.flatten([cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 22, paddingLeft: 6, paddingRight: 14, alignSelf: 'flex-start' }])}
+        style={StyleSheet.flatten([cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, borderRadius: 22, flexShrink: 1, paddingLeft: 6, paddingRight: 14, alignSelf: 'flex-start' }])}
       >
         {fun ? (
           <Mascot size={34} />
@@ -25,7 +25,7 @@ export function HomeSwitcherPill() {
             <Icon name="home" size={18} color={c.link} />
           </View>
         )}
-        <Txt variant="heavy" size={15} numberOfLines={1} style={{ maxWidth: 180 }}>{activeHome?.name ?? 'Home'}</Txt>
+        <Txt variant="heavy" size={15} style={{ maxWidth: 180, flexShrink: 1 }}>{activeHome?.name ?? 'Home'}</Txt>
         <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
       </Pressable>
     </Link>
@@ -109,14 +109,14 @@ export function ItemRow({ row, onPress }: { row: StockRow; onPress?: () => void 
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${row.item.name}${priv ? ', only you can see this' : ''}, ${describeItem(row)}, ${row.label}`}
+      accessibilityLabel={`${row.item.name}${row.item.quantity ? ` ${row.item.quantity}` : ''}${priv ? ', only you can see this' : ''}, ${describeItem(row)}, ${row.label}`}
       accessibilityHint="Mark as used or binned, or edit"
     >
-      <Row>
+      <Row style={{ flexWrap: 'wrap' }}>
         {fun ? <FoodFace urgency={row.urgency} color={foodColor(row.item.name)} /> : null}
-        <View style={{ flex: 1, gap: 1 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 90, gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Txt variant="heavy" size={16} style={{ flexShrink: 1 }}>{row.item.name}</Txt>
+            <Txt variant="heavy" size={16} style={{ flexShrink: 1 }}>{row.item.name}{row.item.quantity ? <Txt size={15} color={theme.colors.muted}>{`  ${row.item.quantity}`}</Txt> : null}</Txt>
             {priv ? <Icon name="lock" size={14} color={theme.colors.muted} /> : null}
           </View>
           <Txt variant="bold" size={14} color={theme.colors.muted}>{describeItem(row)}</Txt>

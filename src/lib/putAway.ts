@@ -1,6 +1,6 @@
 import type { Item, Location } from '../data/types';
 
-const NOT_KEPT = /\b(soap|detergent|softener|bleach|cleaner|tissues?|toilet (paper|roll)|kitchen (towel|roll)|paper towel|napkins?|foil|cling ?wrap|(bin|trash|garbage|rubbish) bags?|sponges?|batter(y|ies)|light ?bulbs?|candles?)\b/i;
+const NOT_KEPT = /\b(soap|detergent|softener|bleach|cleaner|tissues?|toilet (paper|roll)|kitchen (towel|roll)|paper towel|napkins?|foil|cling ?wrap|(bin|trash|garbage|rubbish) bags?|sponges?|(dish ?)?cloths?|batter(y|ies)|light ?bulbs?|candles?)\b/i;
 const FREEZER = /\b(frozen|ice ?cream|dumplings?|gyoza|fish ?balls?|nuggets|popsicles?|peas)\b/i;
 const BATHROOM = /\b(shampoo|conditioner|toothpaste|sunscreen|lotion|moisturi[sz]er|cream cleanser|cleanser|serum|deodorant|plasters?|razors?|eye drops|vitamins?|paracetamol|panadol)\b/i;
 const PANTRY = /\b(rice|noodles?|pasta|spaghetti|flour|sugar|salt|oil|sauce|vinegar|cereal|oats|biscuits?|cookies|crackers|chips|snacks?|canned|tinned|tin|can|beans|lentils|coffee|tea|milo|honey|jam|spread|spices?|pepper|stock cubes?|nuts|bread|onions?|garlic|potato(es)?|bananas?)\b/i;

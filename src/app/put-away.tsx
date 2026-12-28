@@ -31,6 +31,8 @@ export default function PutAwayScreen() {
   const homeId = activeHome.id;
   const kept = lines.filter((l) => choices[l.id].keep);
   const bad = (id: string) => !!choices[id].dateText.trim() && !parseUserDate(choices[id].dateText);
+  // Things in the fridge go off first, so their dates are one tap away.
+  const kindOf = (id: string | null) => snapshot.locations.find((x) => x.id === id)?.kind;
   const set = (id: string, patch: Partial<Choice>) => setChoices((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
 
   const save = async () => {
@@ -45,15 +47,15 @@ export default function PutAwayScreen() {
         const ids: string[] = [];
         for (const l of kept) {
           const { locationId, dateText } = choices[l.id];
-          ids.push(await b.addItem(homeId, { name: l.name, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false }));
+          ids.push(await b.addItem(homeId, { name: l.name, quantity: l.quantity, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false }));
         }
-        for (const l of lines) await b.deleteListItem(homeId, l.id);
+        await b.removeListItems(homeId, lines.map((l) => l.id));
         return ids;
       },
       kept.length ? `${kept.length === 1 ? kept[0].name : `${kept.length} things`} added to Stock.` : 'Shopping cleared.',
       async (b, ids) => {
         for (const id of ids) await b.deleteItem(homeId, id);
-        for (const l of lines) await b.setListItemChecked(homeId, await b.addListItem(homeId, l.name, l.quantity), true);
+        await b.restoreListItems(homeId, lines.map((l) => l.id));
       },
     );
     setBusy(false);
@@ -73,13 +75,13 @@ export default function PutAwayScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Screen>
         <FormHeader title="Put shopping away" onClose={close} />
-        <Txt size={15} color={c.muted}>Switch on what you want in Stock. Tap a name to change where it goes. Then everything here leaves the shopping list.</Txt>
+        <Txt size={15} color={c.muted}>Switch off anything you don’t want in Stock.</Txt>
         <Card>
           {lines.map((l, i) => {
             const { keep, locationId, dateText } = choices[l.id];
             const date = parseUserDate(dateText);
             const place = snapshot.locations.find((x) => x.id === locationId)?.name ?? 'No place';
-            const about = keep ? `${place} · ${date ? `use by ${formatShortDay(date)}` : 'no date'}` : 'Not going into Stock';
+            const about = keep ? `${place} · ${date ? `use by ${formatShortDay(date)}` : 'add a date'}` : 'Not going into Stock';
             const expanded = keep && open === l.id;
             return (
               <View key={l.id}>
@@ -93,16 +95,19 @@ export default function PutAwayScreen() {
                       if (!keep) set(l.id, { keep: true });
                       setOpen(expanded ? null : l.id);
                     }}
-                    style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}
+                    style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}
                   >
-                    <Txt variant="heavy" size={16}>{l.name}</Txt>
-                    <Txt variant="bold" size={14} color={keep ? c.link : c.muted}>{about}</Txt>
+                    <View style={{ flex: 1 }}>
+                    <Txt variant="heavy" size={16}>{l.name}{l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}</Txt>
+                    <Txt variant="bold" size={14} color={c.muted}>{about}</Txt>
+                    </View>
+                    {keep ? <Txt variant="heavy" size={14} color={c.link}>{expanded ? 'Done' : 'Change'}</Txt> : null}
                   </Pressable>
                   <Toggle label={`Add ${l.name} to Stock`} value={keep} onChange={(v) => set(l.id, { keep: v })} />
                 </Row>
-                {keep && !expanded ? (
+                {keep && !expanded && kindOf(locationId) === 'fridge' ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 12 }}>
-                    {FOOD_DATES.map((q) => {
+                    {FOOD_DATES.slice(0, 3).map((q) => {
                       const day = addDays(today(), q.days);
                       const on = date === day;
                       return <Pill key={q.days} compact label={q.label} name={`${l.name}, use by ${q.label} from now`} selected={on} onPress={() => set(l.id, { dateText: on ? '' : formatDay(day) })} />;
@@ -124,7 +129,7 @@ export default function PutAwayScreen() {
           })}
         </Card>
       </Screen>
-      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear the trolley'} busy={busy} onPress={save} />
+      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear the trolley'} busy={busy} bottom={14} onPress={save} />
     </View>
   );
 }

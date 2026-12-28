@@ -59,7 +59,7 @@ type DemoState = {
   items: Item[];
   chores: Chore[];
   completions: (ChoreCompletion & { homeId: string; previousDue: DateOnly | null })[];
-  listItems: (ListItem & { homeId: string })[];
+  listItems: (ListItem & { homeId: string; removed?: boolean })[];
   upkeep: Upkeep[];
   bills: Bill[];
   expenses: (Expense & { previousDue: DateOnly | null })[];
@@ -93,6 +93,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     expiryDate: null,
     openedOn: null,
     daysGoodAfterOpening: null,
+    quantity: null,
     visibility: 'shared',
     ownerId: null,
     status: 'active',
@@ -107,7 +108,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     'Bread', 'Bananas', 'Eggs', 'Cheddar', 'Carrots', 'Tofu', 'Apples', 'Butter',
     'Ham', 'Grapes', 'Pasta sauce', 'Bok choy', 'Orange juice', 'Hummus',
   ].map((name, i) =>
-    item(family, 'fridge', name, {
+    item(family, ['Bread', 'Bananas'].includes(name) ? 'pantry' : 'fridge', name, {
       status: 'used',
       finishedOn: clampToMonth(addDays(t, -((i % 9) + 1))),
       finishedBy: i % 2 ? 'u-mum' : 'u-dad',
@@ -441,7 +442,7 @@ export class DemoBackend implements Backend {
       completions: s.completions
         .filter((c) => c.homeId === homeId && c.completedOn >= since)
         .map(({ id, choreId, userId, points, completedOn }) => ({ id, choreId, userId, points, completedOn })),
-      listItems: s.listItems.filter((l) => l.homeId === homeId).map(({ homeId: _h, ...l }) => l),
+      listItems: s.listItems.filter((l) => l.homeId === homeId && !l.removed).map(({ homeId: _h, removed: _r, ...l }) => l),
       upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u })),
       bills: s.bills.filter((b) => b.homeId === homeId).map((b) => ({ ...b })),
       expenses: s.expenses.filter((e) => e.homeId === homeId && e.paidOn >= since).map(({ previousDue: _p, ...e }) => e),
@@ -494,10 +495,17 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async clearCheckedListItems(homeId: string) {
+  async removeListItems(homeId: string, ids: string[]) {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
-      s.listItems = s.listItems.filter((l) => !(l.homeId === homeId && l.checked));
+      for (const l of s.listItems) if (l.homeId === homeId && ids.includes(l.id)) l.removed = true;
+    });
+  }
+
+  async restoreListItems(homeId: string, ids: string[]) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      for (const l of s.listItems) if (l.homeId === homeId && ids.includes(l.id)) l.removed = false;
     });
   }
 
@@ -648,6 +656,7 @@ export class DemoBackend implements Backend {
         homeId,
         locationId: input.locationId,
         name: input.name.trim(),
+        quantity: input.quantity?.trim() || null,
         expiryDate: input.expiryDate,
         openedOn: input.openedOn,
         daysGoodAfterOpening: input.daysGoodAfterOpening,
@@ -675,6 +684,7 @@ export class DemoBackend implements Backend {
       const name = input.name.trim().slice(0, 80);
       if (!name) throw new FriendlyError('Give it a name.');
       item.name = name;
+      if (input.quantity !== undefined) item.quantity = input.quantity?.trim() || null;
       item.locationId = input.locationId;
       item.expiryDate = input.expiryDate;
       item.openedOn = input.openedOn;

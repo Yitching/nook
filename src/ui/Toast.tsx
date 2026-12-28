@@ -16,10 +16,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<(Toast & { key: number }) | null>(null);
   const [busy, setBusy] = useState(false);
   const count = useRef(0);
+  const shownAt = useRef(0);
+  const path = usePathname();
   const show = useCallback((t: Toast) => {
     setBusy(false);
+    shownAt.current = Date.now();
     setToast({ ...t, key: ++count.current });
   }, []);
+  // A form says what it did as it closes, so a new message moves on with you. An old one stays behind.
+  useEffect(() => {
+    if (Date.now() - shownAt.current > 1500) setToast(null);
+  }, [path]);
 
   useEffect(() => {
     if (!toast || busy) return;
@@ -59,16 +66,17 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
   const path = usePathname();
   const c = theme.colors;
   const undoButton = useRef<ComponentRef<typeof View>>(null);
+  const closeButton = useRef<ComponentRef<typeof View>>(null);
   // Removing a row can leave the keyboard nowhere. Carry on from Undo then.
   useEffect(() => {
-    if (Platform.OS !== 'web' || !toast?.undo) return;
+    if (Platform.OS !== 'web' || !toast) return;
     const timer = setTimeout(() => {
-      if (!document.activeElement || document.activeElement === document.body) (undoButton.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+      if (!document.activeElement || document.activeElement === document.body) ((undoButton.current ?? closeButton.current) as unknown as HTMLElement | null)?.focus({ preventScroll: true });
     }, 400);
     return () => clearTimeout(timer);
   }, [toast]);
   // Clear of the tab bar, and of the Add button on the tabs that have one.
-  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/home'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 84 : 20;
+  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/home'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 92 : 20;
   return (
     <View
       role="status"
@@ -76,14 +84,14 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
       style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + above, paddingHorizontal: 16, alignItems: 'center', pointerEvents: 'box-none' }}
     >
       {toast ? (
-        <View style={{ width: '100%', maxWidth: 520, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, borderRadius: 16, backgroundColor: c.ink, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
-          <Txt variant="bold" size={15} color={c.bg} style={{ flex: 1, paddingVertical: 10 }}>{toast.text}</Txt>
+        <View style={{ width: '100%', maxWidth: 520, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 4, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, borderRadius: 16, backgroundColor: c.ink, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
+          <Txt variant="bold" size={15} color={c.bg} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130, paddingVertical: 10 }}>{toast.text}</Txt>
           {toast.undo ? (
             <Pressable ref={undoButton} accessibilityRole="button" disabled={busy} onPress={onUndo} style={{ minHeight: 48, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }}>
               <Txt variant="heavy" size={16} color={c.bg} style={{ textDecorationLine: 'underline' }}>Undo</Txt>
             </Pressable>
           ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={onClose} style={{ minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Pressable ref={closeButton} accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={onClose} style={{ minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' }}>
               <Txt variant="heavy" size={16} color={c.bg}>✕</Txt>
             </Pressable>
         </View>
