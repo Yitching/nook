@@ -31,6 +31,18 @@ export class NotAllowedError extends Error {
   }
 }
 
+export type LedgerStatus = 'connected' | 'broken' | 'off';
+
+/** Other apps linked to this person's account, where the backend supports them. */
+export interface ConnectedApps {
+  /** 'broken' means the code has stopped working and a new one is needed. */
+  ledgerStatus(): Promise<LedgerStatus>;
+  connectLedger(code: string): Promise<void>;
+  disconnectLedger(): Promise<void>;
+  /** Tells the server a home's expenses changed, so it can update people's ledgers. Doesn't wait. */
+  expensesChanged(homeId: string): void;
+}
+
 /** Push notifications on this device, where the backend and device support them. */
 export interface DeviceNotifications {
   /** Whether this device can get notifications from nook at all, and if not, why. */
@@ -59,6 +71,7 @@ export interface Backend {
   readonly mode: 'demo' | 'firebase';
   readonly signIn: SignInMethods;
   readonly notifications: DeviceNotifications | null;
+  readonly connections: ConnectedApps | null;
 
   currentUserId(): Promise<string | null>;
   onAuthChange(listener: () => void): () => void;

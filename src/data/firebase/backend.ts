@@ -39,7 +39,7 @@ import { randomInts } from '../../lib/random';
 import { dueDayFor, nextBillDue } from '../../lib/bills';
 import { nextUpkeepDue } from '../../lib/upkeep';
 import { isThemeKey } from '../../theme/tokens';
-import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from '../backend';
+import { FriendlyError, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
   Chore,
   ChoreCompletion,
@@ -134,13 +134,20 @@ type HomeDoc = { name: string; memberIds: string[]; ownerIds: string[] };
 export class FirebaseBackend implements Backend {
   readonly mode = 'firebase' as const;
   readonly notifications: DeviceNotifications | null;
+  readonly connections: ConnectedApps | null;
   private auth: Auth;
   private db: Firestore;
 
-  constructor({ auth, db, notifications }: { auth: Auth; db: Firestore; notifications?: DeviceNotifications | null }) {
+  constructor({ auth, db, notifications, connections }: {
+    auth: Auth;
+    db: Firestore;
+    notifications?: DeviceNotifications | null;
+    connections?: ConnectedApps | null;
+  }) {
     this.auth = auth;
     this.db = db;
     this.notifications = notifications ?? null;
+    this.connections = connections ?? null;
   }
 
   readonly signIn: SignInMethods = {
@@ -733,6 +740,7 @@ export class FirebaseBackend implements Backend {
         });
         tx.update(billRef, { nextDue: nextBillDue(b.nextDue, b.repeatEveryMonths ?? null, b.dueDay) });
       });
+      this.connections?.expensesChanged(homeId);
     });
   }
 
@@ -745,6 +753,7 @@ export class FirebaseBackend implements Backend {
         createdBy: this.me(),
         createdAt: serverTimestamp(),
       });
+      this.connections?.expensesChanged(homeId);
     });
   }
 
@@ -754,6 +763,7 @@ export class FirebaseBackend implements Backend {
       const ref = doc(this.db, 'homes', homeId, 'expenses', expenseId);
       if (!(await getDoc(ref)).exists()) throw new FriendlyError('That expense is gone.');
       await updateDoc(ref, details);
+      this.connections?.expensesChanged(homeId);
     });
   }
 
@@ -775,6 +785,7 @@ export class FirebaseBackend implements Backend {
         }
         tx.delete(ref);
       });
+      this.connections?.expensesChanged(homeId);
     });
   }
 

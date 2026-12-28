@@ -255,6 +255,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
 export class DemoBackend implements Backend {
   readonly mode = 'demo' as const;
   readonly notifications: DeviceNotifications | null = null;
+  readonly connections = null;
   private state: DemoState | null = null;
   private listeners = new Set<() => void>();
 

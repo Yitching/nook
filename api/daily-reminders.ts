@@ -1,5 +1,6 @@
 import { admin } from '../server/admin';
-import { buildDigests, sendDigests } from '../server/reminders';
+import { syncEveryone } from '../server/ledger';
+import { buildDigests, dateIn, sendDigests } from '../server/reminders';
 
 /**
  * Sends everyone's morning digest. Vercel runs this every morning (see
@@ -14,5 +15,10 @@ export async function GET(request: Request): Promise<Response> {
   const db = admin.db();
   const digests = await buildDigests(db, new Date());
   const result = await sendDigests(db, admin.messaging(), digests);
-  return Response.json({ devices: digests.length, ...result });
+  // Catches up anything an earlier sync missed. Never gets in the way of the reminders.
+  const ledgers = await syncEveryone(db, dateIn('Asia/Singapore', new Date())).catch((e) => {
+    console.error('Lazy Ledger catch-up failed', e);
+    return null;
+  });
+  return Response.json({ devices: digests.length, ...result, ledgers });
 }

@@ -137,6 +137,25 @@ export default function HomeSettingsScreen() {
               </Row>
             </Pressable>
           </Link>
+          {backend.connections ? (
+            <>
+              <Divider />
+              <Link href="/connected-apps" asChild>
+                <Pressable accessibilityRole="button" accessibilityLabel="Connected apps">
+                  <Row>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="link" size={18} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt variant="heavy" size={15}>Connected apps</Txt>
+                      <Txt size={12} color={c.muted}>Count what you pay here in your own budget</Txt>
+                    </View>
+                    <Icon name="chevronRight" size={18} color={c.muted} />
+                  </Row>
+                </Pressable>
+              </Link>
+            </>
+          ) : null}
           {backend.notifications ? <DeviceNotificationsRow notifications={backend.notifications} /> : null}
           {REMINDERS.filter((r) => r.key !== 'notifyBills' || snapshot.billsReady).map((r) => (
             <View key={r.key}>

@@ -3,6 +3,7 @@ import { connectAuthEmulator } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { makeAuth } from './auth';
 import { FirebaseBackend } from './backend';
+import { makeConnections } from './connections';
 import { makeNotifications } from './notifications';
 
 /** The web app config from the Firebase console, read from EXPO_PUBLIC_FIREBASE_* settings. */
@@ -29,5 +30,5 @@ export function createFirebaseBackend(config: FirebaseOptions): FirebaseBackend 
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
-  return new FirebaseBackend({ auth, db, notifications: makeNotifications({ app, auth, db }) });
+  return new FirebaseBackend({ auth, db, notifications: makeNotifications({ app, auth, db }), connections: makeConnections({ auth }) });
 }

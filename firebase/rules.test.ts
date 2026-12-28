@@ -368,6 +368,21 @@ describe('bills and expenses', () => {
   });
 });
 
+describe('connected apps', () => {
+  it('nobody can read or change connection codes or what was sent, not even their own', async () => {
+    await env.withSecurityRulesDisabled(async (admin) => {
+      await setDoc(doc(admin.firestore() as unknown as Firestore, 'users/bob/connections/lazy-ledger'), { code: 'secret' });
+      await setDoc(doc(admin.firestore() as unknown as Firestore, 'homes/h1/ledgerSync/e1'), { uid: 'bob' });
+    });
+    for (const who of [alice(), bob(), eve()]) {
+      await assertFails(getDoc(doc(who, 'users/bob/connections/lazy-ledger')));
+      await assertFails(setDoc(doc(who, 'users/bob/connections/lazy-ledger'), { code: 'mine' }));
+      await assertFails(getDoc(doc(who, 'homes/h1/ledgerSync/e1')));
+      await assertFails(deleteDoc(doc(who, 'homes/h1/ledgerSync/e1')));
+    }
+  });
+});
+
 describe('notification devices', () => {
   const device = { token: 'fcm-token', platform: 'web', timeZone: 'Asia/Singapore', updatedAt: serverTimestamp() };
   it('you can register and remove your own devices', async () => {
