@@ -19,7 +19,7 @@ Built with Expo (React Native, iOS, Android and web). Data lives in Firebase, an
   - Items can be **private**: only you see them, even inside a shared home. The server's security rules enforce this.
 - **Shopping list**, shared by the home: add things with a quantity, tick them off in the shop, then put them away into Stock in one go. Things you used up lately are suggested.
 - **Chores**: repeating chores with an assignee and points. Ticking one off moves it to its next date, and you can undo your own tick.
-- **Upkeep & warranties**: jobs that repeat every few months (service the aircon, change the water filter) and warranty end dates. "Done today" moves a job to its next date.
+- **Upkeep & warranties**: jobs that repeat every few days, weeks, months or years (service the aircon, change the water filter) and warranty end dates. "Done today" moves a job to its next date.
 - **Bills & expenses**: what the home pays, how often, and who usually pays. Marking a bill as paid records the amount, who paid and when, and moves it to its next date; undoing the payment makes it due again. Other spending can be added too, with a total per person for this month and last month. nook only keeps the record, it doesn't move money.
 - **Connected apps**: each person can link their own [Lazy Ledger](https://github.com/Yitching/finance-tracker) with a code (Home → Connected apps). What they paid for any home goes to their ledger's Inbox, and later edits and deletes follow. What others paid is never sent. nook's server keeps the codes, where no app can read them (`server/ledger.ts`).
 - **Dates** can be typed or picked from a calendar.

@@ -21,14 +21,18 @@ describe('money', () => {
 
 describe('bills', () => {
   it('moves on from the due date, whatever day it was paid', () => {
-    expect(nextBillDue('2026-12-15', 1)).toBe('2027-01-15');
-    expect(nextBillDue('2026-12-15', 12)).toBe('2027-12-15');
-    expect(nextBillDue('2026-12-15', null)).toBeNull();
+    expect(nextBillDue('2026-12-15', { repeatEveryMonths: 1 })).toBe('2027-01-15');
+    expect(nextBillDue('2026-12-15', { repeatEveryMonths: 12 })).toBe('2027-12-15');
+    expect(nextBillDue('2026-12-15', { repeatEveryMonths: null })).toBeNull();
+  });
+  it('counts days and weeks from the due date too', () => {
+    expect(nextBillDue('2026-12-25', { repeatEveryMonths: null, repeatEveryDays: 14 }, 25)).toBe('2027-01-08');
+    expect(dueDayFor('2027-01-08', { nextDue: '2027-01-08', dueDay: 25, repeatEveryDays: 14 })).toBe(8);
   });
   it('goes back to the 31st after a short month', () => {
-    const feb = nextBillDue('2027-01-31', 1, 31)!;
+    const feb = nextBillDue('2027-01-31', { repeatEveryMonths: 1 }, 31)!;
     expect(feb).toBe('2027-02-28');
-    expect(nextBillDue(feb, 1, 31)).toBe('2027-03-31');
+    expect(nextBillDue(feb, { repeatEveryMonths: 1 }, 31)).toBe('2027-03-31');
   });
   it('keeps the day of the month unless the date is changed', () => {
     const before = { nextDue: '2027-02-28', dueDay: 31 };

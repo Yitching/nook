@@ -39,6 +39,7 @@ import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
 import { monthStart } from '../../lib/progress';
 import { randomInts } from '../../lib/random';
 import { dueDayFor, nextBillDue } from '../../lib/bills';
+import type { SavedRepeat } from '../../lib/repeat';
 import { nextUpkeepDue } from '../../lib/upkeep';
 import { isThemeKey } from '../../theme/tokens';
 import { FriendlyError, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
@@ -520,6 +521,7 @@ export class FirebaseBackend implements Backend {
             title: r.title,
             kind: r.kind,
             repeatEveryMonths: r.repeatEveryMonths ?? null,
+            repeatEveryDays: r.repeatEveryDays ?? null,
             nextDue: r.nextDue ?? null,
             lastDone: r.lastDone ?? null,
             notes: r.notes ?? null,
@@ -534,6 +536,7 @@ export class FirebaseBackend implements Backend {
             amountCents: r.amountCents ?? null,
             payerId: r.payerId ?? null,
             repeatEveryMonths: r.repeatEveryMonths ?? null,
+            repeatEveryDays: r.repeatEveryDays ?? null,
             nextDue: r.nextDue ?? null,
             dueDay: r.dueDay,
           };
@@ -659,6 +662,7 @@ export class FirebaseBackend implements Backend {
         title,
         kind: input.kind,
         repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        repeatEveryDays: input.kind === 'task' ? (input.repeatEveryDays ?? null) : null,
         nextDue: input.nextDue,
         lastDone: null,
         notes: input.notes?.trim().slice(0, 500) || null,
@@ -677,6 +681,7 @@ export class FirebaseBackend implements Backend {
         title,
         kind: input.kind,
         repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        repeatEveryDays: input.kind === 'task' ? (input.repeatEveryDays ?? null) : null,
         nextDue: input.nextDue,
         notes: input.notes?.trim().slice(0, 500) || null,
       });
@@ -690,7 +695,7 @@ export class FirebaseBackend implements Backend {
         const snap = await tx.get(ref);
         if (!snap.exists()) throw new FriendlyError('That job is gone.');
         const done = today();
-        tx.update(ref, { lastDone: done, nextDue: nextUpkeepDue(snap.data().repeatEveryMonths ?? null, done) });
+        tx.update(ref, { lastDone: done, nextDue: nextUpkeepDue(snap.data() as SavedRepeat, done) });
       });
     });
   }
@@ -702,9 +707,9 @@ export class FirebaseBackend implements Backend {
   restoreUpkeep(homeId: string, upkeep: Upkeep) {
     return this.wrap(async () => {
       const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeep.id);
-      const { title, kind, repeatEveryMonths, nextDue, lastDone, notes } = upkeep;
+      const { title, kind, repeatEveryMonths, repeatEveryDays = null, nextDue, lastDone, notes } = upkeep;
       if ((await getDoc(ref)).exists()) await updateDoc(ref, { nextDue, lastDone });
-      else await setDoc(ref, { title, kind, repeatEveryMonths, nextDue, lastDone, notes, createdAt: serverTimestamp() });
+      else await setDoc(ref, { title, kind, repeatEveryMonths, repeatEveryDays, nextDue, lastDone, notes, createdAt: serverTimestamp() });
     });
   }
 
@@ -713,7 +718,7 @@ export class FirebaseBackend implements Backend {
   private billDetails(input: NewBill) {
     const title = input.title.trim().slice(0, 80);
     if (!title) throw new FriendlyError('Give it a name.');
-    return { title, amountCents: input.amountCents, payerId: input.payerId, repeatEveryMonths: input.repeatEveryMonths, nextDue: input.nextDue };
+    return { title, amountCents: input.amountCents, payerId: input.payerId, repeatEveryMonths: input.repeatEveryMonths, repeatEveryDays: input.repeatEveryDays ?? null, nextDue: input.nextDue };
   }
 
   private expenseDetails(input: NewExpense) {
@@ -740,7 +745,7 @@ export class FirebaseBackend implements Backend {
         const snap = await tx.get(ref);
         if (!snap.exists()) throw new FriendlyError('That bill is gone.');
         const before = snap.data();
-        tx.update(ref, { ...details, dueDay: dueDayFor(input.nextDue, { nextDue: before.nextDue ?? null, dueDay: before.dueDay }) });
+        tx.update(ref, { ...details, dueDay: dueDayFor(input.nextDue, { nextDue: before.nextDue ?? null, dueDay: before.dueDay, repeatEveryDays: before.repeatEveryDays }) });
       });
     });
   }
@@ -765,7 +770,7 @@ export class FirebaseBackend implements Backend {
           createdBy: this.me(),
           createdAt: serverTimestamp(),
         });
-        tx.update(billRef, { nextDue: nextBillDue(b.nextDue, b.repeatEveryMonths ?? null, b.dueDay) });
+        tx.update(billRef, { nextDue: nextBillDue(b.nextDue, b as SavedRepeat, b.dueDay) });
       });
       this.connections?.expensesChanged(homeId);
       return paidRef.id;
@@ -807,7 +812,7 @@ export class FirebaseBackend implements Backend {
           const bill = await tx.get(billRef);
           const b = bill.data();
           // Only the latest payment: the bill still sits where that payment moved it.
-          if (b && (b.nextDue ?? null) === nextBillDue(previousDue, b.repeatEveryMonths ?? null, b.dueDay)) {
+          if (b && (b.nextDue ?? null) === nextBillDue(previousDue, b as SavedRepeat, b.dueDay)) {
             tx.update(billRef, { nextDue: previousDue });
           }
         }

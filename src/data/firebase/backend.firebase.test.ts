@@ -4,7 +4,7 @@ import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMonths, today } from '../../lib/dates';
+import { addDays, addMonths, today } from '../../lib/dates';
 import { FriendlyError } from '../backend';
 import { homeProgress, stockRows, todaysChores } from '../derive';
 import { FirebaseBackend, normaliseInviteCode } from './backend';
@@ -281,6 +281,26 @@ describe('Firebase backend', () => {
 
     await bob.backend.updateMyReminders(homeId, { notifyBills: false });
     expect((await bob.backend.loadHome(homeId)).members.map((m) => [m.userId, m.notifyBills]).sort()).toEqual([[aliceId, true], [bobId, false]].sort());
+  });
+
+  it('repeats upkeep and bills in days', async () => {
+    const t = today();
+    await alice.backend.addUpkeep(homeId, { title: 'Descale', kind: 'task', repeatEveryMonths: null, repeatEveryDays: 10, nextDue: t, notes: null });
+    await alice.backend.addBill(homeId, { title: 'Cleaner', amountCents: 8000, payerId: null, repeatEveryMonths: null, repeatEveryDays: 14, nextDue: '2026-12-25' });
+    const load = async () => {
+      const s = await bob.backend.loadHome(homeId);
+      return { job: s.upkeep.find((u) => u.title === 'Descale')!, bill: s.bills.find((b) => b.title === 'Cleaner')! };
+    };
+    const { job, bill } = await load();
+    await bob.backend.completeUpkeep(homeId, job.id);
+    const paid = await bob.backend.payBill(homeId, bill.id, { amountCents: 8000, paidBy: bob.auth.currentUser!.uid, paidOn: t });
+    expect(await load()).toMatchObject({ job: { repeatEveryDays: 10, nextDue: addDays(t, 10) }, bill: { repeatEveryDays: 14, nextDue: '2027-01-08' } });
+    await bob.backend.deleteExpense(homeId, paid);
+    await bob.backend.deleteUpkeep(homeId, job.id);
+    await bob.backend.restoreUpkeep(homeId, job);
+    expect(await load()).toMatchObject({ job: { repeatEveryDays: 10, nextDue: t }, bill: { nextDue: '2026-12-25' } });
+    await bob.backend.deleteUpkeep(homeId, job.id);
+    await bob.backend.deleteBill(homeId, bill.id);
   });
 
   it('still works while the published rules are older than bills', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, addMonths, daysBetween, monthGrid, parseUserDate } from './dates';
 import { readAmount, readList } from './shopping';
 import { guessPlace } from './putAway';
-import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
+import { nextUpkeepDue, upkeepDueLabel, upkeepDueSoon } from './upkeep';
 import type { Location, Upkeep } from '../data/types';
 import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
 import { monthStart, pointsByPerson, savedPercent, streak } from './progress';
@@ -199,11 +199,14 @@ describe('upkeep', () => {
   });
 
   it('moves repeating jobs on and finishes one-offs', () => {
-    expect(nextUpkeepDue(6, TODAY)).toBe('2027-06-12');
-    expect(nextUpkeepDue(null, TODAY)).toBeNull();
-    expect(repeatMonthsLabel(3)).toBe('Every 3 months');
-    expect(repeatMonthsLabel(12)).toBe('Every year');
-    expect(repeatMonthsLabel(24)).toBe('Every 2 years');
+    expect(nextUpkeepDue({ repeatEveryMonths: 6 }, TODAY)).toBe('2027-06-12');
+    expect(nextUpkeepDue({ repeatEveryMonths: null }, TODAY)).toBeNull();
+    expect(nextUpkeepDue({ repeatEveryMonths: null, repeatEveryDays: 10 }, TODAY)).toBe(addDays(TODAY, 10));
+  });
+
+  it('waits before showing jobs that come round every few days', () => {
+    const every = (repeatEveryDays: number, inDays: number) => upkeepDueSoon([job({ repeatEveryDays, nextDue: addDays(TODAY, inDays) })], TODAY).length;
+    expect([every(10, 10), every(10, 6), every(10, 5), every(1, 1), every(1, 0), every(60, 14)]).toEqual([0, 0, 1, 0, 1, 1]);
   });
 
   it('shows tasks two weeks ahead and overdue, warranties a month ahead', () => {

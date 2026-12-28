@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { Upkeep } from '../data/types';
 import { daysBetween, formatDay, today } from '../lib/dates';
-import { inMonthsLabel, nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel } from '../lib/upkeep';
+import { gapLabel, inGapLabel, savedGap } from '../lib/repeat';
+import { nextUpkeepDue, upkeepDueLabel } from '../lib/upkeep';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from './art';
 import { Button, Chip, Row, Txt, type Tone } from './kit';
@@ -19,7 +20,7 @@ function tone(u: Upkeep, days: number): Tone {
 
 function subtitle(u: Upkeep): string {
   if (u.kind === 'warranty') return u.nextDue ? `Warranty · ends ${formatDay(u.nextDue)}` : 'Warranty';
-  const repeat = repeatMonthsLabel(u.repeatEveryMonths);
+  const repeat = gapLabel(savedGap(u));
   if (!u.nextDue) return u.lastDone ? `${repeat} · done ${formatDay(u.lastDone)}` : repeat;
   return `${repeat} · due ${formatDay(u.nextDue)}${u.lastDone ? ` · last done ${formatDay(u.lastDone)}` : ''}`;
 }
@@ -59,10 +60,11 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
   const [busy, setBusy] = useState(false);
 
   const change = useDo();
+  const gap = savedGap(u);
 
   const run = async (what: 'done' | 'remove') => {
     setBusy(true);
-    const next = what === 'done' ? nextUpkeepDue(u.repeatEveryMonths, today()) : null;
+    const next = what === 'done' ? nextUpkeepDue(u, today()) : null;
     // Close first: removing it takes this sheet away too.
     onClose();
     await change(
@@ -79,7 +81,7 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
       {u.notes ? <Txt size={15}>{u.notes}</Txt> : null}
       {u.kind === 'task' && u.nextDue ? (
         <Button
-          label={u.repeatEveryMonths ? `Done today · next ${inMonthsLabel(u.repeatEveryMonths)}` : 'Done today'}
+          label={gap ? `Done today · next ${inGapLabel(gap)}` : 'Done today'}
           busy={busy}
           onPress={() => run('done')}
         />

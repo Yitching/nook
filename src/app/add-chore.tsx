@@ -4,7 +4,7 @@ import { TextInput, View } from 'react-native';
 import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
 import { addDays, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
-import { CHORE_REPEAT } from '../lib/repeat';
+import { DAY_UNITS, type Gap } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
@@ -13,13 +13,13 @@ import { FormHeader } from '../ui/FormHeader';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
-const REPEATS = [
+const REPEATS: { label: string; value: Gap | null }[] = [
   { label: 'Once', value: null },
-  { label: 'Daily', value: 1 },
-  { label: 'Every 3 days', value: 3 },
-  { label: 'Weekly', value: 7 },
-  { label: 'Fortnightly', value: 14 },
-  { label: 'Monthly', value: 30 },
+  { label: 'Daily', value: { n: 1, in: 'days' } },
+  { label: 'Every 3 days', value: { n: 3, in: 'days' } },
+  { label: 'Weekly', value: { n: 7, in: 'days' } },
+  { label: 'Fortnightly', value: { n: 14, in: 'days' } },
+  { label: 'Monthly', value: { n: 30, in: 'days' } },
 ];
 const POINTS = [5, 10, 15, 20];
 
@@ -35,7 +35,7 @@ export default function AddChoreScreen() {
   const [assignee, setAssignee] = useState<string | null>(
     editing ? (snapshot?.members.some((m) => m.userId === editing.assigneeId) ? editing.assigneeId : null) : me,
   );
-  const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryDays : 7);
+  const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? editing.repeatEveryDays ? { n: editing.repeatEveryDays, in: 'days' } : null : { n: 7, in: 'days' });
   const [points, setPoints] = useState(editing?.points ?? 10);
   const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -74,9 +74,9 @@ export default function AddChoreScreen() {
       return;
     }
     if (repeat === undefined) return;
-    const details = { title, assigneeId: assignee, points, repeatEveryDays: repeat };
+    const details = { title, assigneeId: assignee, points, repeatEveryDays: repeat?.n ?? null };
     // A finished one-off that now repeats comes round again after one interval.
-    const nextDue = date ?? (repeat ? addDays(today(), repeat) : null);
+    const nextDue = date ?? (repeat ? addDays(today(), repeat.n) : null);
     return run(
       (b) => (editing ? b.updateChore(editing.homeId, editing.id, { ...details, nextDue }) : b.addChore(activeHome!.id, { ...details, nextDue })),
       `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${editing ? 'next' : 'first'} due ${formatShortDay(nextDue)}` : ''}.`,
@@ -107,7 +107,7 @@ export default function AddChoreScreen() {
         </View>
       </View>
 
-      <RepeatPicker presets={REPEATS} units={CHORE_REPEAT.units} max={CHORE_REPEAT.max} value={repeat} onChange={setRepeat} />
+      <RepeatPicker presets={REPEATS} units={DAY_UNITS} value={repeat} onChange={setRepeat} />
 
       <DateField fieldRef={dateField} label={editing ? 'Next due' : 'First due'} value={dateText} onChangeText={setDateText} bad={dateBad} />
 

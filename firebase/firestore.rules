@@ -352,12 +352,18 @@ service cloud.firestore {
 
       // ---- upkeep and warranties ----------------------------------------------
 
+      // Repeats in days or weeks, for upkeep and bills: instead of months, never both.
+      function validDays(r) {
+        return r.get('repeatEveryDays', null) == null || (r.repeatEveryMonths == null && isIntIn(r.repeatEveryDays, 1, 365));
+      }
+
       function validUpkeep(u) {
-        return u.keys().hasOnly(['title', 'kind', 'repeatEveryMonths', 'nextDue', 'lastDone', 'notes', 'createdAt'])
+        return u.keys().hasOnly(['title', 'kind', 'repeatEveryMonths', 'repeatEveryDays', 'nextDue', 'lastDone', 'notes', 'createdAt'])
           && u.keys().hasAll(['title', 'kind', 'repeatEveryMonths', 'nextDue', 'lastDone', 'notes', 'createdAt'])
           && isName(u.title, 80)
           && u.kind in ['task', 'warranty']
           && (u.repeatEveryMonths == null || (u.kind == 'task' && isIntIn(u.repeatEveryMonths, 1, 120)))
+          && validDays(u) && (u.kind == 'task' || u.get('repeatEveryDays', null) == null)
           && isDateOrNull(u.nextDue)
           && isDateOrNull(u.lastDone)
           && (u.notes == null || (u.notes is string && u.notes.size() <= 500));
@@ -376,12 +382,13 @@ service cloud.firestore {
       function isAmount(v) { return isIntIn(v, 1, 100000000); }
 
       function validBill(b) {
-        return b.keys().hasOnly(['title', 'amountCents', 'payerId', 'repeatEveryMonths', 'nextDue', 'dueDay', 'createdAt'])
+        return b.keys().hasOnly(['title', 'amountCents', 'payerId', 'repeatEveryMonths', 'repeatEveryDays', 'nextDue', 'dueDay', 'createdAt'])
           && b.keys().hasAll(['title', 'amountCents', 'payerId', 'repeatEveryMonths', 'nextDue', 'dueDay', 'createdAt'])
           && isName(b.title, 80)
           && (b.amountCents == null || isAmount(b.amountCents))
           && (b.payerId == null || b.payerId is string)
           && (b.repeatEveryMonths == null || isIntIn(b.repeatEveryMonths, 1, 120))
+          && validDays(b)
           && isDateOrNull(b.nextDue)
           && isIntIn(b.dueDay, 1, 31);
       }

@@ -33,7 +33,7 @@ export default function AddExpenseScreen() {
   const amountCents = parseMoney(amount);
   const amountBad = amount.trim() !== '' && amountCents === null;
   const paidOn = parseUserDate(dateText, { past: true });
-  const next = bill ? nextBillDue(bill.nextDue!, bill.repeatEveryMonths, bill.dueDay) : null;
+  const next = bill ? nextBillDue(bill.nextDue!, bill, bill.dueDay) : null;
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const amountField = useRef<ComponentRef<typeof TextInput>>(null);

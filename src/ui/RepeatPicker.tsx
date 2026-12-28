@@ -1,40 +1,40 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { readRepeat, splitRepeat, type RepeatUnit } from '../lib/repeat';
+import { readRepeat, REPEAT_MAX, sameGap, splitRepeat, type Gap, type RepeatUnit } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Field, Pill, Txt } from './kit';
 
 /**
  * "How often": the usual choices, plus Custom for any other gap. The value is
- * in days or months, null for once, and undefined while a custom one isn't valid.
+ * null for once, and undefined while a custom one isn't valid.
  */
-export function RepeatPicker({ presets, units, max, value, onChange }: {
-  presets: { label: string; value: number | null }[];
+export function RepeatPicker({ presets, units, value, onChange }: {
+  presets: { label: string; value: Gap | null }[];
   units: RepeatUnit[];
-  max: number;
-  value: number | null | undefined;
-  onChange(value: number | null | undefined): void;
+  value: Gap | null | undefined;
+  onChange(value: Gap | null | undefined): void;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const [custom, setCustom] = useState(() => !presets.some((p) => p.value === value));
-  const start = splitRepeat(value || units[0].size, units);
+  const [custom, setCustom] = useState(() => !presets.some((p) => sameGap(p.value, value)));
+  const first: Gap = { n: units[0].size, in: units[0].in };
+  const start = splitRepeat(value ?? first, units);
   const [count, setCount] = useState(`${start.count}`);
   const [unit, setUnit] = useState(start.unit);
 
   const openCustom = () => {
     if (custom) return;
     // Start from whatever was picked.
-    const from = splitRepeat(value || units[0].size, units);
+    const from = splitRepeat(value ?? first, units);
     setCustom(true);
     setCount(`${from.count}`);
     setUnit(from.unit);
-    onChange(from.count * from.unit.size);
+    onChange(value ?? first);
   };
   const edit = (nextCount: string, nextUnit: RepeatUnit) => {
     setCount(nextCount);
     setUnit(nextUnit);
-    onChange(readRepeat(nextCount, nextUnit, max));
+    onChange(readRepeat(nextCount, nextUnit));
   };
 
   return (
@@ -46,7 +46,7 @@ export function RepeatPicker({ presets, units, max, value, onChange }: {
             key={p.label}
             compact
             label={p.label}
-            selected={!custom && value === p.value}
+            selected={!custom && sameGap(value, p.value)}
             onPress={() => {
               setCustom(false);
               onChange(p.value);
@@ -68,12 +68,12 @@ export function RepeatPicker({ presets, units, max, value, onChange }: {
             style={{ width: 72, textAlign: 'center' }}
           />
           {[...units].reverse().map((u) => (
-            <Pill key={u.many} compact label={count.trim() === '1' ? u.one : u.many} selected={unit.size === u.size} onPress={() => edit(count, u)} />
+            <Pill key={u.many} compact label={count.trim() === '1' ? u.one : u.many} selected={unit.many === u.many} onPress={() => edit(count, u)} />
           ))}
         </View>
       ) : null}
       {custom && value === undefined ? (
-        <Txt variant="bold" size={13} color={c.danger}>{`Type a whole number from 1 to ${Math.floor(max / unit.size)}.`}</Txt>
+        <Txt variant="bold" size={13} color={c.danger}>{`Type a whole number from 1 to ${Math.floor(REPEAT_MAX[unit.in] / unit.size)}.`}</Txt>
       ) : null}
     </View>
   );

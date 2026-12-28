@@ -3,9 +3,9 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { TextInput, View } from 'react-native';
 import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
-import { addMonths, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
+import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { formatMoney, parseMoney } from '../lib/money';
-import { UPKEEP_REPEAT } from '../lib/repeat';
+import { addGap, ALL_UNITS, daysAhead, gapToSave, savedGap, type Gap } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { DateField } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
@@ -15,11 +15,11 @@ import { useToast } from '../ui/Toast';
 import { PersonPicker } from '../ui/PersonPicker';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
-const REPEATS = [
+const REPEATS: { label: string; value: Gap | null }[] = [
   { label: 'Once', value: null },
-  { label: 'Every month', value: 1 },
-  { label: 'Every 3 months', value: 3 },
-  { label: 'Every year', value: 12 },
+  { label: 'Every month', value: { n: 1, in: 'months' } },
+  { label: 'Every 3 months', value: { n: 3, in: 'months' } },
+  { label: 'Every year', value: { n: 12, in: 'months' } },
 ];
 
 /** Adds a bill, or edits one when opened with ?id=. */
@@ -35,7 +35,7 @@ export default function AddBillScreen() {
   const [payer, setPayer] = useState<string | null>(
     editing ? (snapshot?.members.some((m) => m.userId === editing.payerId) ? editing.payerId : null) : me,
   );
-  const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryMonths : 1);
+  const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? savedGap(editing) : { n: 1, in: 'months' });
   const [dateText, setDateText] = useState(editing?.nextDue ? formatDay(editing.nextDue) : '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,6 +56,7 @@ export default function AddBillScreen() {
   const now = JSON.stringify([title, amount, payer, repeat, dateText]);
   const [start] = useState(now);
   const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
+  const ahead = daysAhead(3, gapToSave(repeat ?? null));
   const missing = !title.trim() ? 'Type what the bill is for first.' : amountBad ? 'Check the amount first.' : dateBad ? 'Check the date first.' : dateMissing ? 'Add when it’s next due first.' : repeat === undefined ? 'Choose how often first.' : null;
 
   const run = async <T,>(change: (b: Backend) => Promise<T>, said: string, undo?: (b: Backend, result: T) => Promise<unknown>) => {
@@ -78,8 +79,8 @@ export default function AddBillScreen() {
     }
     if (repeat === undefined) return;
     // A paid one-off that now repeats comes round again after one interval.
-    const nextDue = date ?? (repeat ? addMonths(today(), repeat) : null);
-    const details = { title, amountCents, payerId: payer, repeatEveryMonths: repeat, nextDue };
+    const nextDue = date ?? (repeat ? addGap(today(), repeat) : null);
+    const details = { title, amountCents, payerId: payer, ...gapToSave(repeat), nextDue };
     return run(
       (b) => (editing ? b.updateBill(editing.homeId, editing.id, details) : b.addBill(activeHome!.id, details)),
       `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, due ${formatShortDay(nextDue)}` : ''}.`,
@@ -102,9 +103,9 @@ export default function AddBillScreen() {
         <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : null} />
       </View>
       <DateField fieldRef={dateField} problem={tried && dateMissing ? 'Add when it’s next due first.' : null} label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
-      <RepeatPicker presets={REPEATS} units={UPKEEP_REPEAT.units} max={UPKEEP_REPEAT.max} value={repeat} onChange={setRepeat} />
+      <RepeatPicker presets={REPEATS} units={ALL_UNITS} value={repeat} onChange={setRepeat} />
       <PersonPicker label="Who pays it" value={payer} onChange={setPayer} anyone />
-      <Txt size={13} color={c.muted}>{payer ? 'They get the reminders, from 3 days before.' : 'Everyone gets the reminders, from 3 days before.'}</Txt>
+      <Txt size={13} color={c.muted}>{`${payer ? 'They get' : 'Everyone gets'} the reminders, ${ahead === 0 ? 'when it’s due' : ahead === 1 ? 'from the day before' : `from ${ahead} days before`}.`}</Txt>
       {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
       <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy} onPress={save} />

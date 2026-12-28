@@ -94,6 +94,8 @@ export type Upkeep = {
   kind: UpkeepKind;
   /** Tasks only: null = a one-off. */
   repeatEveryMonths: number | null;
+  /** Instead of months, for anything that comes round in days or weeks. */
+  repeatEveryDays?: number | null;
   /** When a task is next due, or when a warranty ends. null = a one-off task that's done. */
   nextDue: DateOnly | null;
   lastDone: DateOnly | null;
@@ -111,6 +113,8 @@ export type Bill = {
   payerId: string | null;
   /** null = a one-off. */
   repeatEveryMonths: number | null;
+  /** Instead of months, for anything that comes round in days or weeks. */
+  repeatEveryDays?: number | null;
   /** null = a one-off that's paid. */
   nextDue: DateOnly | null;
   /** The day of the month it aims for: a bill due on the 31st is due on the 28th in February. */
@@ -175,6 +179,8 @@ export type NewUpkeep = {
   title: string;
   kind: UpkeepKind;
   repeatEveryMonths: number | null;
+  /** Instead of months, for anything that comes round in days or weeks. */
+  repeatEveryDays?: number | null;
   nextDue: DateOnly | null;
   notes: string | null;
 };
@@ -184,6 +190,8 @@ export type NewBill = {
   amountCents: number | null;
   payerId: string | null;
   repeatEveryMonths: number | null;
+  /** Instead of months, for anything that comes round in days or weeks. */
+  repeatEveryDays?: number | null;
   nextDue: DateOnly | null;
 };
 

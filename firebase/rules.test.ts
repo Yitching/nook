@@ -345,6 +345,14 @@ describe('upkeep', () => {
     await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u3'), job({ title: 'Fridge warranty', kind: 'warranty', repeatEveryMonths: null })));
     await assertFails(setDoc(doc(bob(), 'homes/h1/upkeep/u4'), job({ nextDue: 'soon' })));
   });
+  it('repeats in days instead of months, never both', async () => {
+    const days = { repeatEveryMonths: null, repeatEveryDays: 10 };
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u5'), job(days)));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/upkeep/u5'), { repeatEveryMonths: 1, repeatEveryDays: null }));
+    for (const bad of [{ repeatEveryDays: 10 }, { ...days, repeatEveryDays: 0 }, { ...days, repeatEveryDays: 366 }, { ...days, repeatEveryDays: '10' }, { ...days, kind: 'warranty' }]) {
+      await assertFails(setDoc(doc(bob(), 'homes/h1/upkeep/u6'), job(bad)));
+    }
+  });
 });
 
 describe('bills and expenses', () => {
@@ -359,6 +367,11 @@ describe('bills and expenses', () => {
     await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/bills/b1'), { nextDue: '2027-02-10' }));
     await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/bills/b1'), { payerId: null, amountCents: null }));
     await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/bills/b1')));
+  });
+  it('bills can repeat in days', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/bills/b3'), bill({ repeatEveryMonths: null, repeatEveryDays: 14 })));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/bills/b4'), bill({ repeatEveryDays: 14 })));
+    await assertFails(setDoc(doc(bob(), 'homes/h1/bills/b4'), bill({ repeatEveryMonths: null, repeatEveryDays: 400 })));
   });
   it('members record expenses, for anyone who lives there', async () => {
     await assertSucceeds(setDoc(doc(bob(), 'homes/h1/expenses/e1'), expense()));

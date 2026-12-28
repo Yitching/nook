@@ -520,6 +520,7 @@ export class DemoBackend implements Backend {
         title,
         kind: input.kind,
         repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        repeatEveryDays: input.kind === 'task' ? (input.repeatEveryDays ?? null) : null,
         nextDue: input.nextDue,
         lastDone: null,
         notes: input.notes?.trim() || null,
@@ -537,6 +538,7 @@ export class DemoBackend implements Backend {
       job.title = title;
       job.kind = input.kind;
       job.repeatEveryMonths = input.kind === 'task' ? input.repeatEveryMonths : null;
+      job.repeatEveryDays = input.kind === 'task' ? (input.repeatEveryDays ?? null) : null;
       job.nextDue = input.nextDue;
       job.notes = input.notes?.trim() || null;
     });
@@ -548,7 +550,7 @@ export class DemoBackend implements Backend {
       const job = s.upkeep.find((u) => u.id === upkeepId && u.homeId === homeId);
       if (!job) throw new FriendlyError('That job is gone.');
       job.lastDone = today();
-      job.nextDue = nextUpkeepDue(job.repeatEveryMonths, job.lastDone);
+      job.nextDue = nextUpkeepDue(job, job.lastDone);
     });
   }
 
@@ -612,7 +614,7 @@ export class DemoBackend implements Backend {
       if (!bill.nextDue) throw new FriendlyError('That bill is already paid.');
       const id = newId('e');
       s.expenses.push({ id, homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
-      bill.nextDue = nextBillDue(bill.nextDue, bill.repeatEveryMonths, bill.dueDay);
+      bill.nextDue = nextBillDue(bill.nextDue, bill, bill.dueDay);
       return id;
     });
   }
@@ -640,7 +642,7 @@ export class DemoBackend implements Backend {
       if (!expense) return;
       const bill = s.bills.find((b) => b.id === expense.billId);
       // Only the latest payment: the bill still sits where that payment moved it.
-      if (bill && expense.previousDue && bill.nextDue === nextBillDue(expense.previousDue, bill.repeatEveryMonths, bill.dueDay)) {
+      if (bill && expense.previousDue && bill.nextDue === nextBillDue(expense.previousDue, bill, bill.dueDay)) {
         bill.nextDue = expense.previousDue;
       }
       s.expenses = s.expenses.filter((e) => e !== expense);

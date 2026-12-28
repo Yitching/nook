@@ -4,21 +4,22 @@ import { TextInput, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import type { UpkeepKind } from '../data/types';
 import { addMonths, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
-import { UPKEEP_REPEAT } from '../lib/repeat';
+import { addGap, ALL_UNITS, daysAhead, gapToSave, savedGap, type Gap } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { UPKEEP_TASK_WINDOW } from '../lib/upkeep';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
 import { useToast } from '../ui/Toast';
 import { FormHeader } from '../ui/FormHeader';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
-const REPEATS = [
+const REPEATS: { label: string; value: Gap | null }[] = [
   { label: 'Once', value: null },
-  { label: 'Every month', value: 1 },
-  { label: 'Every 3 months', value: 3 },
-  { label: 'Every 6 months', value: 6 },
-  { label: 'Every year', value: 12 },
+  { label: 'Every month', value: { n: 1, in: 'months' } },
+  { label: 'Every 3 months', value: { n: 3, in: 'months' } },
+  { label: 'Every 6 months', value: { n: 6, in: 'months' } },
+  { label: 'Every year', value: { n: 12, in: 'months' } },
 ];
 
 /** Adds an upkeep job or warranty, or edits one when opened with ?id=. */
@@ -30,7 +31,7 @@ export default function AddUpkeepScreen() {
   const [editing] = useState(() => snapshot?.upkeep.find((u) => u.id === id) ?? null);
   const [kind, setKind] = useState<UpkeepKind>(editing?.kind ?? 'task');
   const [title, setTitle] = useState(editing?.title ?? '');
-  const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryMonths : 3);
+  const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? savedGap(editing) : { n: 3, in: 'months' });
   const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [busy, setBusy] = useState(false);
@@ -50,10 +51,12 @@ export default function AddUpkeepScreen() {
   const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
   const missing = !title.trim() ? 'Type a name first.' : dateBad ? 'Check the date first.' : kind === 'task' && repeat === undefined ? 'Choose how often first.' : null;
 
+  const ahead = daysAhead(UPKEEP_TASK_WINDOW, gapToSave(repeat ?? null));
+
   const switchKind = (next: UpkeepKind) => {
     setKind(next);
     // The picker is hidden for warranties; don't bring back a half-typed number.
-    setRepeat((r) => (r === undefined ? 3 : r));
+    setRepeat((r) => (r === undefined ? { n: 3, in: 'months' } : r));
     // Warranties usually run a year or more from today; jobs are often due now.
     setDateText(formatDay(next === 'warranty' ? addMonths(today(), 12) : today()));
   };
@@ -64,14 +67,14 @@ export default function AddUpkeepScreen() {
       (!title.trim() ? nameField : dateBad ? dateField : null)?.current?.focus();
       return;
     }
-    const repeatEveryMonths = warranty ? null : repeat;
-    if (repeatEveryMonths === undefined) return;
+    const gap = warranty ? null : repeat;
+    if (gap === undefined) return;
     setBusy(true);
     setError(null);
     try {
       // A finished one-off that now repeats comes round again after one interval.
-      const nextDue = date ?? (repeatEveryMonths ? addMonths(today(), repeatEveryMonths) : null);
-      const details = { title, kind, repeatEveryMonths, nextDue, notes: notes || null };
+      const nextDue = date ?? (gap ? addGap(today(), gap) : null);
+      const details = { title, kind, ...gapToSave(gap), nextDue, notes: notes || null };
       await act((b) => (editing ? b.updateUpkeep(editing.homeId, editing.id, details) : b.addUpkeep(activeHome!.id, details)));
       toast({ text: `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${warranty ? 'ends' : 'due'} ${formatShortDay(nextDue)} ${nextDue.slice(0, 4)}` : ''}.` });
       leave();
@@ -109,14 +112,14 @@ export default function AddUpkeepScreen() {
       />
 
       {!warranty ? (
-        <RepeatPicker presets={REPEATS} units={UPKEEP_REPEAT.units} max={UPKEEP_REPEAT.max} value={repeat} onChange={setRepeat} />
+        <RepeatPicker presets={REPEATS} units={ALL_UNITS} value={repeat} onChange={setRepeat} />
       ) : null}
 
       <View style={{ gap: 4 }}>
         <DateField fieldRef={dateField} label={warranty ? 'Warranty ends' : 'Next due'} value={dateText} onChangeText={setDateText} bad={!!dateText.trim() && !date} />
         {dateText.trim() && !date ? null : (
           <Txt size={13} color={c.muted}>
-            {warranty ? 'nook reminds you a month before it ends.' : 'It shows on Today two weeks before it’s due.'}
+            {warranty ? 'nook reminds you a month before it ends.' : ahead >= UPKEEP_TASK_WINDOW ? 'It shows on Today two weeks before it’s due.' : ahead > 0 ? `It shows on Today ${ahead === 1 ? 'the day' : `${ahead} days`} before it’s due.` : 'It shows on Today when it’s due.'}
           </Txt>
         )}
       </View>

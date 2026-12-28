@@ -57,7 +57,7 @@ export default function ChoresScreen() {
         ) : null}
 
         <View style={{ gap: 8 }}>
-          <SectionTitle>Today</SectionTitle>
+          <SectionTitle right={big ? null : <TextAction label="+ Add" name="Add a chore" onPress={() => router.push('/add-chore')} />}>Today</SectionTitle>
           <Card>
             {due.length === 0 ? (
               <Row><Txt size={14} color={c.muted}>Nothing due today.</Txt></Row>

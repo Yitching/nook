@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import type { Bill } from '../data/types';
 import { billAmountLabel, billDueLabel } from '../lib/bills';
 import { daysBetween } from '../lib/dates';
-import { repeatMonthsLabel } from '../lib/upkeep';
+import { gapLabel, savedGap } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { Chip, Row, Txt } from './kit';
 
@@ -18,7 +18,7 @@ export function BillLine({ bill: b, payer, on }: { bill: Bill; payer: string; on
     <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${b.title}, ${billAmountLabel(b)}, ${label}`} onPress={() => router.push(`/add-bill?id=${id}`)} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110, gap: 2, minHeight: 44 }}>
         <Txt variant="heavy" size={16}>{b.title}</Txt>
-        <Txt size={13} color={c.muted}>{`${billAmountLabel(b)} · ${payer} · ${repeatMonthsLabel(b.repeatEveryMonths).toLowerCase()}`}</Txt>
+        <Txt size={13} color={c.muted}>{`${billAmountLabel(b)} · ${payer} · ${gapLabel(savedGap(b)).toLowerCase()}`}</Txt>
         <View style={{ marginTop: 3, alignItems: 'flex-start' }}>
           <Chip label={label} tone={days === null ? 'none' : days < 0 ? 'hot' : days <= 3 ? 'warm' : 'soft'} />
         </View>

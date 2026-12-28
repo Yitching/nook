@@ -2,6 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { daysBetween, type DateOnly } from '../src/lib/dates';
 import { daysLeft } from '../src/lib/expiry';
 import { formatMoney } from '../src/lib/money';
+import { daysAhead } from '../src/lib/repeat';
 import type { Item, Upkeep } from '../src/data/types';
 
 /**
@@ -43,7 +44,7 @@ type HomeData = {
   items: Item[];
   chores: { title: string; assigneeId: string | null; nextDue: DateOnly | null }[];
   upkeep: Upkeep[];
-  bills: { title: string; amountCents: number | null; payerId: string | null; nextDue: DateOnly | null }[];
+  bills: { title: string; amountCents: number | null; payerId: string | null; nextDue: DateOnly | null; repeatEveryDays: number | null }[];
 };
 
 async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
@@ -78,6 +79,7 @@ async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
             // A payer who has left no longer gets reminders, so tell everyone.
             payerId: memberIds.includes(d.get('payerId')) ? d.get('payerId') : null,
             nextDue: d.get('nextDue') ?? null,
+            repeatEveryDays: d.get('repeatEveryDays') ?? null,
           })),
         };
       }),
@@ -118,7 +120,7 @@ export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
     const upkeep = home.upkeep
       .filter((u) => u.nextDue !== null)
       .map((u) => ({ u, days: daysBetween(on, u.nextDue!) }))
-      .filter(({ u, days }) => (u.kind === 'warranty' ? WARRANTY_NOTICE_DAYS.includes(days) : days >= 0 && days <= TASK_DAYS_AHEAD))
+      .filter(({ u, days }) => (u.kind === 'warranty' ? WARRANTY_NOTICE_DAYS.includes(days) : days >= 0 && days <= daysAhead(TASK_DAYS_AHEAD, u)))
       .map(({ u, days }) =>
         u.kind === 'warranty'
           ? `${u.title} warranty ends ${days === 1 ? 'tomorrow' : `in ${days} days`}`
@@ -131,7 +133,7 @@ export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
     const bills = home.bills
       .filter((b) => b.nextDue !== null && (b.payerId === null || b.payerId === uid))
       .map((b) => ({ b, days: daysBetween(on, b.nextDue!) }))
-      .filter(({ days }) => days <= BILL_DAYS_AHEAD && days >= -BILL_DAYS_OVERDUE)
+      .filter(({ b, days }) => days <= daysAhead(BILL_DAYS_AHEAD, b) && days >= -BILL_DAYS_OVERDUE)
       .sort((x, y) => x.days - y.days)
       .map(({ b, days }) => `${b.title}${b.amountCents === null ? '' : ` ${formatMoney(b.amountCents)}`} (${days < 0 ? 'overdue' : whenLabel(days)})`);
     if (bills.length) lines.push(`Bills: ${list(bills)}`);
