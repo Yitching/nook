@@ -55,7 +55,7 @@ export default function AddBillScreen() {
   const toast = useToast();
   const now = JSON.stringify([title, amount, payer, repeat, dateText]);
   const [start] = useState(now);
-  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
   const missing = !title.trim() ? 'Type what the bill is for first.' : amountBad ? 'Check the amount first.' : dateBad ? 'Check the date first.' : dateMissing ? 'Add when it’s next due first.' : repeat === undefined ? 'Choose how often first.' : null;
 
   const run = async <T,>(change: (b: Backend) => Promise<T>, said: string, undo?: (b: Backend, result: T) => Promise<unknown>) => {
@@ -64,7 +64,7 @@ export default function AddBillScreen() {
     try {
       const result = await act(change);
       toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
-      close();
+      leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
       setBusy(false);

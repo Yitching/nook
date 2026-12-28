@@ -59,8 +59,10 @@ describe('shopping list typing', () => {
       { name: 'Rice', quantity: null }, { name: 'Onions', quantity: '3' }, { name: 'Milk', quantity: '2' },
     ]);
   });
-  it('leaves sizes and typed quantities alone', () => {
-    expect(readList('Coke 1.5L')).toEqual([{ name: 'Coke 1.5L', quantity: null }]);
+  it('reads sizes, and leaves typed quantities alone', () => {
+    expect(readList('Coke 1.5L, rice 5kg, Eggs 1 dozen, Vitamin B12')).toEqual([
+      { name: 'Coke', quantity: '1.5L' }, { name: 'rice', quantity: '5kg' }, { name: 'Eggs', quantity: '1 dozen' }, { name: 'Vitamin B12', quantity: null },
+    ]);
     expect(readList('Eggs', '10')).toEqual([{ name: 'Eggs', quantity: '10' }]);
     expect(readList(' , ')).toEqual([]);
     expect(readList('2 milk, 3 in 1 coffee, 7 up')).toEqual([{ name: 'milk', quantity: '2' }, { name: '3 in 1 coffee', quantity: null }, { name: '7 up', quantity: null }]);

@@ -27,7 +27,6 @@ export default function AddExpenseScreen() {
   const [amount, setAmount] = useState(startCents ? formatMoney(startCents) : '');
   const [paidBy, setPaidBy] = useState(editing?.paidBy ?? bill?.payerId ?? me);
   const [dateText, setDateText] = useState(formatDay(editing?.paidOn ?? today()));
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +42,7 @@ export default function AddExpenseScreen() {
   const toast = useToast();
   const now = JSON.stringify([title, amount, paidBy, dateText]);
   const [start] = useState(now);
-  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
   const missing = !bill && !title.trim() ? 'Type what it was for first.' : !amountCents ? 'Type the amount first.' : !paidOn ? 'Check the date first.' : null;
 
   const run = async <T,>(change: (b: Backend) => Promise<T>, said: string, undo?: (b: Backend, result: T) => Promise<unknown>) => {
@@ -52,7 +51,7 @@ export default function AddExpenseScreen() {
     try {
       const result = await act(change);
       toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
-      close();
+      leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
       setBusy(false);
@@ -115,14 +114,13 @@ export default function AddExpenseScreen() {
       {editing ? (
         <Button
           kind="danger"
-          label={confirmDelete ? 'Tap again to delete for everyone' : editing.billId ? 'Undo this payment' : 'Delete expense'}
+          label={editing.billId ? 'Undo this payment' : 'Delete expense'}
           onPress={() => {
             if (busy) return;
-            if (confirmDelete) run((b) => b.deleteExpense(editing.homeId, editing.id), editing.billId ? `${editing.title} payment undone.` : `${editing.title} deleted.`, (b) => {
+            run((b) => b.deleteExpense(editing.homeId, editing.id), editing.billId ? `${editing.title} payment undone.` : `${editing.title} deleted.`, (b) => {
       const { homeId, billId, title: was, amountCents: cents, paidBy: by, paidOn: day } = editing;
       return billId ? b.payBill(homeId, billId, { amountCents: cents, paidBy: by, paidOn: day }) : b.addExpense(homeId, { title: was, amountCents: cents, paidBy: by, paidOn: day });
     });
-            else setConfirmDelete(true);
           }}
         />
       ) : null}

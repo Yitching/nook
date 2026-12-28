@@ -9,6 +9,8 @@ import { Txt } from './kit';
 
 type Toast = { text: string; undo?: () => Promise<unknown> };
 
+const TABS = ['/', '/stock', '/lists', '/chores', '/home'];
+
 const ToastContext = createContext<(toast: Toast) => void>(() => {});
 
 /** Says what just happened, at the bottom of whichever screen is showing, with Undo when there is one. */
@@ -23,9 +25,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     shownAt.current = Date.now();
     setToast({ ...t, key: ++count.current });
   }, []);
-  // A form says what it did as it closes, so a new message moves on with you. An old one stays behind.
+  // A form says what it did as it closes, so that message moves on with you. Any other stays behind.
+  const from = useRef(path);
   useEffect(() => {
-    if (Date.now() - shownAt.current > 1500) setToast(null);
+    const closedAForm = !TABS.includes(from.current) && Date.now() - shownAt.current < 1500;
+    if (from.current !== path && !closedAForm) setToast(null);
+    from.current = path;
   }, [path]);
 
   useEffect(() => {

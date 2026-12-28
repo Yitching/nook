@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useNook } from '../../data/NookProvider';
 import type { ListItem } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -8,6 +8,7 @@ import { guessPlace } from '../../lib/putAway';
 import { readList } from '../../lib/shopping';
 import { Icon, Mascot } from '../../ui/art';
 import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { Hint } from '../../ui/Hint';
 import { HomeLine } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
 import { useDo, useToast } from '../../ui/Toast';
@@ -119,6 +120,18 @@ export default function ListsScreen() {
     runEdit((b) => b.updateListItem(homeId, id, newName, newQuantity || null));
   };
 
+  const tick = async (l: ListItem, i: number) => {
+    setAddError(null);
+    await change((b) => b.setListItemChecked(homeId, l.id, !l.checked));
+    if (Platform.OS !== 'web') return;
+    // The line moves to the other list. Someone on a keyboard carries on where it was.
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const boxes = [...document.querySelectorAll<HTMLElement>('[role=checkbox]')].filter((b) => b.offsetParent && (b.getAttribute('aria-checked') === 'true') === l.checked);
+      (boxes[i] ?? boxes[i - 1])?.focus({ preventScroll: true });
+    }, 50);
+  };
+
   const line = (l: ListItem, i: number) => (
     <View key={l.id}>
       {i > 0 ? <Divider /> : null}
@@ -127,7 +140,7 @@ export default function ListsScreen() {
           accessibilityRole="checkbox"
           aria-checked={l.checked}
           accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}`}
-          onPress={() => { setAddError(null); change((b) => b.setListItemChecked(homeId, l.id, !l.checked)); }}
+          onPress={() => tick(l, i)}
           style={{ minHeight: 48, minWidth: 56, marginVertical: -4, marginLeft: -14, marginRight: -12, paddingLeft: 14, justifyContent: 'center' }}
         >
           <View
@@ -152,7 +165,7 @@ export default function ListsScreen() {
             </Txt>
             <Txt size={13} color={c.muted}>{`Added by ${who(l.addedBy)}`}</Txt>
           </View>
-          {width >= 280 ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : null}
+          {width >= 250 ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : null}
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -181,18 +194,18 @@ export default function ListsScreen() {
             onChangeText={(v) => { setName(v); setAddError(null); }}
             error={addError}
             blurOnSubmit={false}
-            placeholder="Add milk, bread, dish soap…"
+            placeholder="Milk, bread, soap…"
             accessibilityLabel="Add to the shopping list"
             maxLength={300}
             returnKeyType="done"
             onSubmitEditing={() => add()}
           />
         </View>
-        <View style={{ width: 84 }}>
-          <Field value={quantity} onChangeText={setQuantity} placeholder="Qty" accessibilityLabel="How many" maxLength={30} onSubmitEditing={() => add()} />
+        <View style={{ width: 112 }}>
+          <Field value={quantity} onChangeText={setQuantity} placeholder="How many" accessibilityLabel="How many" maxLength={30} onSubmitEditing={() => add()} />
         </View>
       </View>
-      <Button label="Add to list" busy={adding} onPress={() => add()} />
+      <Button kind={toKeep && !name.trim() ? 'soft' : 'primary'} label="Add to list" busy={adding} onPress={() => add()} />
 
       {ideas.length > 0 ? (
         <View style={{ gap: 8 }}>
@@ -229,6 +242,7 @@ export default function ListsScreen() {
           >
             In the trolley
           </SectionTitle>
+          {toKeep ? <Hint id="put-away" text="Home from the shops? Put these into Stock in one go." /> : null}
           {toKeep ? <Button label="Put away into Stock" onPress={() => router.push('/put-away')} /> : <Button kind="soft" label="Clear ticked" onPress={clear} />}
           <Card>{inTrolley.map(line)}</Card>
         </View>

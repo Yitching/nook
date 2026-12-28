@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Platform, Pressable, Share, View } from 'react-native';
 import { DemoBackend } from '../../data/demo';
 import { homeProgress } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
@@ -53,6 +53,21 @@ export default function HomeSettingsScreen() {
   const setReminder = (key: keyof ReminderSettings, value: boolean) =>
     run(() => act((b) => b.updateMyReminders(activeHome.id, { [key]: value })));
 
+  const shareCode = async () => {
+    const message = `Join ${activeHome.name} on nook with this code: ${code}`;
+    if (Platform.OS !== 'web' || typeof navigator.share === 'function') {
+      // Closing the share menu counts as an error, and needs no message.
+      await Share.share({ message }).catch(() => {});
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      toast({ text: 'Copied. Paste it into a message to them.' });
+    } catch {
+      toast({ text: 'Couldn’t copy it. Read the code out, or type it into a message.' });
+    }
+  };
+
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -97,21 +112,21 @@ export default function HomeSettingsScreen() {
           <View style={{ padding: 14, gap: 10 }}>
             {code ? (
               <>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <View
                     accessible
                     accessibilityLabel={`Invite code ${code}`}
-                    style={{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.muted, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}
+                    style={{ flexGrow: 1, flexBasis: 150, minHeight: 44, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.muted, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}
                   >
                     <Txt variant="heavy" size={17} style={{ letterSpacing: 2 }} selectable>{code}</Txt>
                   </View>
                   <Button
                     label="Share"
                     style={{ minHeight: 44 }}
-                    onPress={() => Share.share({ message: `Join ${activeHome.name} on nook with this code: ${code}` })}
+                    onPress={shareCode}
                   />
                 </View>
-                <Txt size={13} color={c.muted}>Works for 7 days. New people join as members.</Txt>
+                <Txt size={13} color={c.muted}>They open nook and type it under “Join someone’s home”. It works for 7 days.</Txt>
               </>
             ) : (
               <Button

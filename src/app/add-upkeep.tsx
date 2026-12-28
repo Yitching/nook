@@ -47,7 +47,7 @@ export default function AddUpkeepScreen() {
   const toast = useToast();
   const now = JSON.stringify([title, kind, repeat, notes, dateText]);
   const [start] = useState(now);
-  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
   const missing = !title.trim() ? 'Type a name first.' : dateBad ? 'Check the date first.' : kind === 'task' && repeat === undefined ? 'Choose how often first.' : null;
 
   const switchKind = (next: UpkeepKind) => {
@@ -74,7 +74,7 @@ export default function AddUpkeepScreen() {
       const details = { title, kind, repeatEveryMonths, nextDue, notes: notes || null };
       await act((b) => (editing ? b.updateUpkeep(editing.homeId, editing.id, details) : b.addUpkeep(activeHome!.id, details)));
       toast({ text: `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${warranty ? 'ends' : 'due'} ${formatShortDay(nextDue)} ${nextDue.slice(0, 4)}` : ''}.` });
-      close();
+      leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
       setBusy(false);

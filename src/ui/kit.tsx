@@ -126,6 +126,7 @@ export function Pill({ label, name, selected, onPress, compact }: { label: strin
         minHeight: 44,
         paddingHorizontal: compact ? 11 : 15,
         borderRadius: 22,
+        alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: selected ? c.primary : c.surface,
         borderWidth: bw,

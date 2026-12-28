@@ -86,7 +86,7 @@ export default function PutAwayScreen() {
             return (
               <View key={l.id}>
                 {i > 0 ? <Divider /> : null}
-                <Row>
+                <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${l.name}, ${about}. ${keep ? 'Change place or date' : 'Add to Stock'}`}
@@ -95,9 +95,9 @@ export default function PutAwayScreen() {
                       if (!keep) set(l.id, { keep: true });
                       setOpen(expanded ? null : l.id);
                     }}
-                    style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                    style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120, minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 90 }}>
                     <Txt variant="heavy" size={16}>{l.name}{l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}</Txt>
                     <Txt variant="bold" size={14} color={c.muted}>{about}</Txt>
                     </View>
@@ -129,7 +129,7 @@ export default function PutAwayScreen() {
           })}
         </Card>
       </Screen>
-      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear the trolley'} busy={busy} bottom={14} onPress={save} />
+      <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear ticked'} busy={busy} bottom={14} onPress={save} />
     </View>
   );
 }

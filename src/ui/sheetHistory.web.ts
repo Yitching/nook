@@ -1,27 +1,36 @@
 import { useEffect, useEffectEvent } from 'react';
 
-// Opening a sheet adds a history entry, so the phone's Back button closes the
-// sheet and not the screen. The router must never see these steps.
-let leaving: Promise<void> = Promise.resolve();
+// While a sheet is open, or a form has something typed in it, there is one
+// extra history entry, so the phone's Back button does something here and
+// doesn't leave the screen. The router must never see these steps, and only
+// one may be on its way in or out at a time.
+let settled: Promise<void> = Promise.resolve();
 
-export function useBackCloses(open: boolean, onClose: () => void): void {
-  const close = useEffectEvent(onClose);
+/** Calls `onBack` when Back is pressed while `on`. */
+export function useBackCloses(on: boolean, onBack: () => void): void {
+  const back = useEffectEvent(onBack);
   useEffect(() => {
-    if (!open) return;
-    let backed = false;
-    window.history.pushState(window.history.state, '');
+    if (!on) return;
+    let state: 'waiting' | 'in' | 'out' = 'waiting';
     const onPop = (e: PopStateEvent) => {
       e.stopImmediatePropagation();
       window.removeEventListener('popstate', onPop, true);
-      backed = true;
-      close();
+      state = 'out';
+      back();
     };
-    window.addEventListener('popstate', onPop, true);
+    void settled.then(() => {
+      if (state !== 'waiting') return;
+      window.history.pushState(window.history.state, '');
+      window.addEventListener('popstate', onPop, true);
+      state = 'in';
+    });
     return () => {
-      if (backed) return;
+      const was = state;
+      state = 'out';
+      if (was !== 'in') return;
       window.removeEventListener('popstate', onPop, true);
       // Closed another way: take the extra entry out again.
-      leaving = new Promise((done) => {
+      settled = new Promise((done) => {
         const swallow = (e: PopStateEvent) => {
           e.stopImmediatePropagation();
           finish();
@@ -36,10 +45,10 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
         window.history.back();
       });
     };
-  }, [open]);
+  }, [on]);
 }
 
-/** Runs `next` (going to another screen) once a sheet that's closing has tidied up. */
+/** Runs `next` (going to another screen) once whatever is closing has tidied up. */
 export function afterSheet(next: () => void): void {
-  setTimeout(() => void leaving.then(next), 30);
+  setTimeout(() => void settled.then(next), 30);
 }

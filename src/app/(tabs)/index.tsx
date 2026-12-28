@@ -25,7 +25,7 @@ function greeting(hour: number) {
 }
 
 const ADD: { label: string; name: string; href: Href }[] = [
-  { label: 'Food', name: 'Add food or another item to stock', href: '/add-item' },
+  { label: 'Stock', name: 'Add food or another item to Stock', href: '/add-item' },
   { label: 'Shopping', name: 'Add to the shopping list', href: '/lists?add=1' },
   { label: 'Expense', name: 'Add an expense', href: '/add-expense' },
   { label: 'Chore', name: 'Add a chore', href: '/add-chore' },
@@ -128,7 +128,7 @@ export default function TodayScreen() {
         >
           {fun ? 'Rescue mission' : 'Use soon'}
         </SectionTitle>
-        {soonest.length > 0 ? <Hint id="use-soon" text="Tap a food when you’ve used it up." /> : null}
+        {soonest.length > 0 && height >= 700 ? <Hint id="use-soon" text="Tap a food when you’ve used it up." /> : null}
         {soonest.length === 0 ? (
           <Card innerStyle={{ padding: 16 }}>
             <Txt size={14} color={c.muted}>Nothing is close to its date.</Txt>

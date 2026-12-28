@@ -49,12 +49,12 @@ export default function HomesSheet() {
                     }
                     close();
                   }}
-                  style={[cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderWidth: current ? 2.5 : theme.shape.borderWidth, borderColor: current ? c.primary : c.line }]}
+                  style={[cardStyle(theme), { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: 12, borderWidth: current ? 2.5 : theme.shape.borderWidth, borderColor: current ? c.primary : c.line }]}
                 >
                   <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: i % 2 ? c.warmBg : c.soft, alignItems: 'center', justifyContent: 'center' }}>
                     {fun ? <Mascot size={48} body={i % 2 ? '#FFFFFF' : undefined} roof={i % 2 ? c.primary : undefined} /> : <Icon name="home" size={24} color={i % 2 ? c.warmInk : c.link} />}
                   </View>
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110, gap: 2 }}>
                     <Txt variant="head" size={18}>{h.name}</Txt>
                     <Txt variant="bold" size={13} color={c.muted}>{h.memberNames.join(', ')}</Txt>
                   </View>

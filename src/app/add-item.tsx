@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { findProduct, rememberProduct } from '../lib/products';
@@ -18,6 +18,7 @@ import { useToast } from '../ui/Toast';
 export default function AddItemScreen() {
   const { snapshot, activeHome, act } = useNook();
   const { theme, fun } = useTheme();
+  const { width } = useWindowDimensions();
   const c = theme.colors;
   const { id, place } = useLocalSearchParams<{ id?: string; place?: string }>();
   const [editing] = useState(() => snapshot?.items.find((i) => i.id === id && i.status === 'active') ?? null);
@@ -29,6 +30,7 @@ export default function AddItemScreen() {
   const [openedText, setOpenedText] = useState(formatDay(editing?.openedOn ?? today()));
   const [shelfLife, setShelfLife] = useState<number>(editing?.daysGoodAfterOpening ?? 7);
   const [isPrivate, setPrivate] = useState(editing?.visibility === 'private');
+  const [more, setMore] = useState(!!editing);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [barcode, setBarcode] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export default function AddItemScreen() {
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const toast = useToast();
   const [start] = useState(() => JSON.stringify([name, quantity, expiryText, opened, openedText, shelfLife, locationId]));
-  const { requestClose, discardSheet } = useDiscardGuard(
+  const { requestClose, leave, discardSheet } = useDiscardGuard(
     editing ? start !== JSON.stringify([name, quantity, expiryText, opened, openedText, shelfLife, locationId]) : !!name.trim() || !!expiryText.trim(),
     close,
   );
@@ -80,7 +82,7 @@ export default function AddItemScreen() {
       if (barcode) await rememberProduct(barcode, name);
       const useBy = lastGoodDay({ expiryDate, openedOn, daysGoodAfterOpening });
       toast({ text: `${name.trim()} ${editing ? 'saved' : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
-      close();
+      leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
       setBusy(false);
@@ -105,8 +107,8 @@ export default function AddItemScreen() {
             <View style={{ flex: 1 }}>
               <Field ref={nameField} label="Name" value={name} onChangeText={(v) => { setName(v); setError(null); }} error={error === 'Type a name first.' ? error : null} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
             </View>
-            <View style={{ width: 84 }}>
-              <Field label="Qty" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} placeholder="2" maxLength={30} />
+            <View style={{ width: 96 }}>
+              <Field label="How many" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} maxLength={30} />
             </View>
           </View>
           {canScanBarcodes && !editing ? (
@@ -122,7 +124,9 @@ export default function AddItemScreen() {
           <Txt variant="heavy" size={15}>Where is it?</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {snapshot?.locations.map((l) => (
-              <Pill key={l.id} compact label={l.name} selected={locationId === l.id} onPress={() => setLocationId(l.id)} />
+              <View key={l.id} style={width < 375 ? { flexGrow: 1, flexBasis: '45%' } : null}>
+                <Pill compact label={l.name} selected={locationId === l.id} onPress={() => setLocationId(l.id)} />
+              </View>
             ))}
           </View>
         </View>
@@ -136,7 +140,14 @@ export default function AddItemScreen() {
           note={expiryDate && expiryDate < today() ? `${formatDay(expiryDate)} has already passed. Is that right?` : null}
         />
 
-        <Card>
+        {more ? null : (
+          <Pressable accessibilityRole="button" aria-expanded={false} onPress={() => setMore(true)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Txt variant="heavy" size={15} color={c.link} style={{ flex: 1 }}>Already open, or only for you?</Txt>
+            <Icon name="chevronDown" size={18} color={c.link} />
+          </Pressable>
+        )}
+
+        {more ? <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
             <View style={{ flex: 1 }}>
               <Txt variant="heavy" size={15}>Already opened</Txt>
@@ -155,7 +166,7 @@ export default function AddItemScreen() {
               </View>
             </View>
           ) : null}
-        </Card>
+        </Card> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: c.warmBg }}>
           {fun ? <Mascot size={40} /> : <Icon name="today" size={18} color={c.warmInk} />}
@@ -164,7 +175,7 @@ export default function AddItemScreen() {
           </Txt>
         </View>
 
-        <View style={{ gap: 8 }}>
+        {more ? <View style={{ gap: 8 }}>
           <Txt variant="heavy" size={15}>Who can see it</Txt>
           {editing ? null : <View accessibilityRole="radiogroup" accessibilityLabel="Who can see it" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.track }}>
             {[
@@ -193,7 +204,7 @@ export default function AddItemScreen() {
                 ? `Everyone in ${activeHome?.name} sees it and gets reminders.`
                 : `It's shared with anyone who joins ${activeHome?.name}.`}
           </Txt>
-        </View>
+        </View> : null}
         {error && error !== 'Type a name first.' ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
       </Screen>
       {discardSheet}

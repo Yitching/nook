@@ -42,7 +42,7 @@ export default function StockScreen() {
           <HomeLine detail={`${rows.length} ${rows.length === 1 ? 'item' : 'items'}`} />
         </View>
 
-        <Field value={query} onChangeText={setQuery} placeholder="Search milk, sunscreen, rice…" label={undefined} accessibilityLabel="Search stock" />
+        <Field value={query} onChangeText={setQuery} placeholder="Search Stock" label={undefined} accessibilityLabel="Search stock" />
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingBottom: 6 }}>
           <Pill label="All" selected={location === null} onPress={() => setLocation(null)} />
