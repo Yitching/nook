@@ -41,8 +41,9 @@ type HomeData = {
   upkeep: Upkeep[];
 };
 
-async function loadHomes(db: Firestore): Promise<HomeData[]> {
-  const homes = await db.collection('homes').get();
+async function loadHomes(db: Firestore, onlyFor?: string): Promise<HomeData[]> {
+  const all = db.collection('homes');
+  const homes = await (onlyFor ? all.where('memberIds', 'array-contains', onlyFor) : all).get();
   return Promise.all(
     homes.docs
       .filter((h) => (h.get('memberIds') ?? []).length > 0)
@@ -115,10 +116,10 @@ export function linesFor(home: HomeData, uid: string, on: DateOnly): string[] {
   return lines;
 }
 
-/** Everyone's digests for this morning, one per device with something to say. */
-export async function buildDigests(db: Firestore, now: Date): Promise<Digest[]> {
-  const homes = await loadHomes(db);
-  const people = new Set(homes.flatMap((h) => [...h.members.keys()]));
+/** This morning's digests, one per device with something to say: everyone's, or just one person's. */
+export async function buildDigests(db: Firestore, now: Date, onlyFor?: string): Promise<Digest[]> {
+  const homes = await loadHomes(db, onlyFor);
+  const people = onlyFor ? [onlyFor] : new Set(homes.flatMap((h) => [...h.members.keys()]));
   const digests: Digest[] = [];
 
   for (const uid of people) {
@@ -172,15 +173,24 @@ export async function sendDigests(db: Firestore, sender: Sender, digests: Digest
   return { sent, removed, failed };
 }
 
-/** A test message to all of one person's devices, so they can check notifications work. */
+/**
+ * Sends one person their real reminder now, so they can check it works. Devices
+ * with nothing due get a message saying so.
+ */
 export async function sendTest(db: Firestore, sender: Sender, uid: string) {
-  const devices = await db.collection('users').doc(uid).collection('devices').get();
-  const digests: Digest[] = devices.docs.map((d) => ({
-    uid,
-    deviceId: d.id,
-    token: d.get('token'),
-    title: 'nook',
-    body: 'Notifications are working. Your morning reminders will look like this.',
-  }));
+  const [devices, due] = await Promise.all([
+    db.collection('users').doc(uid).collection('devices').get(),
+    buildDigests(db, new Date(), uid),
+  ]);
+  const digests = devices.docs.map(
+    (d): Digest =>
+      due.find((x) => x.deviceId === d.id) ?? {
+        uid,
+        deviceId: d.id,
+        token: d.get('token'),
+        title: 'nook',
+        body: 'Notifications are working. Nothing needs a reminder today.',
+      },
+  );
   return sendDigests(db, sender, digests);
 }

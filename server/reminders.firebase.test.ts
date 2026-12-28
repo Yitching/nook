@@ -115,10 +115,20 @@ describe('morning reminders', () => {
     expect((await getDoc(doc(bob.db, 'users', bob.uid(), 'devices', 'bob-laptop'))).exists()).toBe(true);
   });
 
-  it('sends a test to one person’s devices only', async () => {
+  it('sends one person their real reminder as a test', async () => {
     const { sender, sent } = fakeSender();
     expect(await sendTest(adminDb, sender, alice.uid())).toEqual({ sent: 1, removed: 0, failed: [] });
     expect(sent[0].token).toBe(`alice-token-${run}`);
-    expect(sent[0].data.body).toContain('working');
+    expect(sent[0].data.title).toBe(`nook · Flat ${run}`);
+    expect(sent[0].data.body).toContain('Use soon: Milk (tomorrow)');
+    expect(sent[0].data.body).not.toContain('yoghurt');
+  });
+
+  it('says so in a test when nothing is due', async () => {
+    const homeId = (await bob.backend.listHomes())[0].id;
+    await bob.backend.updateMyReminders(homeId, { notifyExpiry: false });
+    const { sender, sent } = fakeSender();
+    expect(await sendTest(adminDb, sender, bob.uid())).toEqual({ sent: 1, removed: 0, failed: [] });
+    expect(sent[0].data.body).toContain('Nothing needs a reminder today');
   });
 });
