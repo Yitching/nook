@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { homeProgress, todaysChores } from '../../data/derive';
@@ -28,6 +28,8 @@ export default function ChoresScreen() {
   // Soonest first; finished one-offs and ended warranties last.
   const upkeep = [...snapshot.upkeep].sort((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'));
   const name = (id: string | null) => (id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Anyone');
+
+  const edit = (id: string) => router.push(`/add-chore?id=${encodeURIComponent(id)}`);
 
   return (
     <View style={{ flex: 1 }}>
@@ -59,6 +61,7 @@ export default function ChoresScreen() {
                   {i > 0 ? <Divider /> : null}
                   <ChoreLine
                     row={d}
+                    open={{ label: `Edit ${d.chore.title}`, icon: 'pencil', onPress: () => edit(d.chore.id) }}
                     who={`${name(d.chore.assigneeId)} · ${repeatLabel(d.chore.repeatEveryDays).toLowerCase()}`}
                     onToggle={() => act((b) => (d.done ? (d.myCompletionId ? b.uncompleteChore(d.chore.homeId, d.myCompletionId) : Promise.resolve()) : b.completeChore(d.chore.homeId, d.chore.id)))}
                   />
@@ -77,13 +80,16 @@ export default function ChoresScreen() {
                 return (
                   <View key={ch.id}>
                     {i > 0 ? <Divider /> : null}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${ch.title}`} onPress={() => edit(ch.id)}>
                     <Row>
                       <View style={{ flex: 1 }}>
                         <Txt variant="heavy" size={15}>{ch.title}</Txt>
                         <Txt size={12} color={c.muted}>{name(ch.assigneeId)} · {formatShortDay(ch.nextDue!)}</Txt>
                       </View>
                       <Txt variant="bold" size={13} color={c.muted}>{inDays === 1 ? 'tomorrow' : `in ${inDays} days`}</Txt>
+                      <Icon name="pencil" size={16} color={c.muted} />
                     </Row>
+                    </Pressable>
                   </View>
                 );
               })}

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
@@ -22,7 +23,7 @@ function subtitle(u: Upkeep): string {
   return `${repeat} · ${formatDay(u.nextDue)}`;
 }
 
-/** One upkeep job or warranty. Tapping it opens a sheet to mark it done or remove it. */
+/** One upkeep job or warranty. Tapping it opens a sheet to mark it done, edit it or remove it. */
 export function UpkeepLine({ upkeep: u }: { upkeep: Upkeep }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -82,6 +83,7 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
           onPress={() => run((b) => b.completeUpkeep(u.homeId, u.id))}
         />
       ) : null}
+      <Button kind="quiet" label="Edit" onPress={() => { onClose(); router.push(`/add-upkeep?id=${encodeURIComponent(u.id)}`); }} />
       <Button kind="danger" label={u.kind === 'warranty' ? 'Remove warranty' : 'Remove job'} onPress={() => run((b) => b.deleteUpkeep(u.homeId, u.id))} />
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
     </Sheet>

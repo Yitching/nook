@@ -95,7 +95,7 @@ export function ItemRow({ row, onPress }: { row: StockRow; onPress?: () => void 
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${row.item.name}${priv ? ', only you can see this' : ''}, ${describeItem(row)}, ${row.label}`}
-      accessibilityHint="Mark as used or binned"
+      accessibilityHint="Mark as used or binned, or edit"
     >
       <Row>
         {fun ? <FoodFace urgency={row.urgency} color={foodColor(row.item.name)} /> : null}

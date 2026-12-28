@@ -126,6 +126,12 @@ export type NewChore = {
   repeatEveryDays: number | null;
 };
 
+/** An edited chore: everything you can set when adding one, plus when it's next due. */
+export type ChoreEdit = NewChore & { nextDue: DateOnly | null };
+
+/** An edited item. Who can see it is fixed once it's added. */
+export type ItemEdit = Omit<NewItem, 'private'>;
+
 export type NewUpkeep = {
   title: string;
   kind: UpkeepKind;

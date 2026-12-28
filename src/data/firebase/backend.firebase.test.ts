@@ -175,6 +175,37 @@ describe('Firebase backend', () => {
     expect((await alice.backend.loadHome(homeId)).upkeep).toHaveLength(1);
   });
 
+  it('lets anyone in the home edit shared items, chores and upkeep', async () => {
+    const bobId = bob.auth.currentUser!.uid;
+    const item = { locationId: null, openedOn: null, daysGoodAfterOpening: null };
+    await alice.backend.addItem(homeId, { ...item, name: 'Yogurt', expiryDate: '2027-01-01', private: false });
+    await alice.backend.addItem(homeId, { ...item, name: 'Secret cake', expiryDate: null, private: true });
+    await alice.backend.addChore(homeId, { title: 'Mop', assigneeId: null, points: 10, repeatEveryDays: 7 });
+    let snap = await alice.backend.loadHome(homeId);
+    const yogurt = snap.items.find((i) => i.name === 'Yogurt')!;
+    const cake = snap.items.find((i) => i.name === 'Secret cake')!;
+    const mop = snap.chores.find((c) => c.title === 'Mop')!;
+    const job = snap.upkeep[0];
+
+    await bob.backend.updateItem(homeId, yogurt.id, { name: 'Greek yogurt', locationId: snap.locations[1].id, expiryDate: '2027-01-09', openedOn: '2027-01-02', daysGoodAfterOpening: 3 });
+    await bob.backend.updateChore(homeId, mop.id, { title: 'Mop the floor', assigneeId: bobId, points: 20, repeatEveryDays: 14, nextDue: '2027-01-10' });
+    await bob.backend.updateUpkeep(homeId, job.id, { title: 'Deep clean the aircon', kind: 'task', repeatEveryMonths: 12, nextDue: '2027-06-01', notes: 'Ring first' });
+    await expect(bob.backend.updateItem(homeId, cake.id, { ...item, name: 'Mine now', expiryDate: null })).rejects.toThrow();
+    await alice.backend.updateItem(homeId, cake.id, { ...item, name: 'Birthday cake', expiryDate: null });
+
+    snap = await alice.backend.loadHome(homeId);
+    expect(snap.items.find((i) => i.id === yogurt.id)).toMatchObject({ name: 'Greek yogurt', locationId: snap.locations[1].id, expiryDate: '2027-01-09', openedOn: '2027-01-02', daysGoodAfterOpening: 3, visibility: 'shared' });
+    expect(snap.items.find((i) => i.id === cake.id)).toMatchObject({ name: 'Birthday cake', visibility: 'private' });
+    expect(snap.chores.find((c) => c.id === mop.id)).toMatchObject({ title: 'Mop the floor', assigneeId: bobId, points: 20, repeatEveryDays: 14, nextDue: '2027-01-10' });
+    expect(snap.upkeep.find((u) => u.id === job.id)).toMatchObject({ title: 'Deep clean the aircon', repeatEveryMonths: 12, nextDue: '2027-06-01', notes: 'Ring first', lastDone: job.lastDone });
+
+    // Someone used it up while it was being edited.
+    await alice.backend.finishItem(homeId, yogurt.id, 'used');
+    await expect(bob.backend.updateItem(homeId, yogurt.id, { ...item, name: 'Too late', expiryDate: null })).rejects.toThrow('That item is gone');
+    await bob.backend.deleteChore(homeId, mop.id);
+    await expect(alice.backend.updateChore(homeId, mop.id, { title: 'Mop', assigneeId: null, points: 5, repeatEveryDays: null, nextDue: null })).rejects.toThrow('That chore is gone');
+  });
+
   it('only owners rename; the last owner can’t leave others behind', async () => {
     await expect(bob.backend.renameHome(homeId, 'Bob house')).rejects.toBeInstanceOf(FriendlyError);
     await alice.backend.renameHome(homeId, 'Our home');

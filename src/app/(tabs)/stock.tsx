@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { stockRows, type StockRow } from '../../data/derive';
@@ -133,6 +133,15 @@ export default function StockScreen() {
               <Toggle label="Add to the shopping list" value={addToList} onChange={setAddToList} />
             </View>
             <Button label="Used it up" busy={busy} onPress={() => finish('used')} />
+            <Button
+              kind="quiet"
+              label="Edit"
+              onPress={() => {
+                const { id } = picked.item;
+                setPicked(null);
+                router.push(`/add-item?id=${encodeURIComponent(id)}`);
+              }}
+            />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Button kind="quiet" label="It went in the bin" onPress={() => finish('binned')} />
               <Button kind="danger" label="Delete" onPress={() => finish('delete')} />

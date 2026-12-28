@@ -2,30 +2,35 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { TodayChore } from '../data/derive';
 import { useTheme } from '../theme/ThemeProvider';
-import { Icon } from './art';
+import { Icon, type ICONS } from './art';
 import { Chip, Row, Txt } from './kit';
 
-export function ChoreLine({ row, who, onToggle }: { row: TodayChore; who: string; onToggle(): Promise<void> }) {
+type Open = { label: string; icon: keyof typeof ICONS; onPress(): void };
+
+/** A chore due today. The box ticks it off; the rest of the row does whatever `open` says. */
+export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: string; onToggle(): Promise<void>; open: Open }) {
   const { theme, fun } = useTheme();
   const c = theme.colors;
   const [busy, setBusy] = useState(false);
   const locked = row.done && !row.myCompletionId;
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: row.done, disabled: locked || busy }}
-      accessibilityLabel={`${row.chore.title}, ${who}${fun ? `, ${row.chore.points} points` : ''}`}
-      disabled={locked || busy}
-      onPress={async () => {
-        setBusy(true);
-        try {
-          await onToggle();
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <Row>
+    <Row>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: row.done, disabled: locked || busy }}
+        accessibilityLabel={`${row.chore.title}, ${who}${fun ? `, ${row.chore.points} points` : ''}`}
+        disabled={locked || busy}
+        hitSlop={8}
+        onPress={async () => {
+          setBusy(true);
+          try {
+            await onToggle();
+          } finally {
+            setBusy(false);
+          }
+        }}
+        style={{ minHeight: 44, justifyContent: 'center' }}
+      >
         <View
           style={{
             width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: c.primary,
@@ -35,6 +40,13 @@ export function ChoreLine({ row, who, onToggle }: { row: TodayChore; who: string
         >
           {row.done ? <Icon name="check" size={16} color={c.onPrimary} strokeWidth={3.2} /> : null}
         </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={open.label}
+        onPress={open.onPress}
+        style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+      >
         <View style={{ flex: 1 }}>
           <Txt variant="heavy" size={15} color={row.done ? c.muted : c.ink} style={row.done ? { textDecorationLine: 'line-through' } : null}>
             {row.chore.title}
@@ -42,7 +54,8 @@ export function ChoreLine({ row, who, onToggle }: { row: TodayChore; who: string
           <Txt size={12} color={c.muted}>{who}</Txt>
         </View>
         {fun ? <Chip label={`+${row.chore.points}`} tone="ok" /> : null}
-      </Row>
-    </Pressable>
+        <Icon name={open.icon} size={16} color={c.muted} />
+      </Pressable>
+    </Row>
   );
 }

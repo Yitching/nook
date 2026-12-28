@@ -44,7 +44,9 @@ import type {
   ChoreCompletion,
   HomeSnapshot,
   HomeSummary,
+  ChoreEdit,
   Item,
+  ItemEdit,
   ListItem,
   Location,
   Member,
@@ -605,6 +607,22 @@ export class FirebaseBackend implements Backend {
     });
   }
 
+  updateUpkeep(homeId: string, upkeepId: string, input: NewUpkeep) {
+    return this.wrap(async () => {
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeepId);
+      if (!(await getDoc(ref)).exists()) throw new FriendlyError('That job is gone.');
+      await updateDoc(ref, {
+        title,
+        kind: input.kind,
+        repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
+        nextDue: input.nextDue,
+        notes: input.notes?.trim().slice(0, 500) || null,
+      });
+    });
+  }
+
   completeUpkeep(homeId: string, upkeepId: string) {
     return this.wrap(async () => {
       const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeepId);
@@ -642,6 +660,26 @@ export class FirebaseBackend implements Backend {
     });
   }
 
+  updateItem(homeId: string, itemId: string, input: ItemEdit) {
+    return this.wrap(async () => {
+      const name = input.name.trim().slice(0, 80);
+      if (!name) throw new FriendlyError('Give it a name.');
+      const ref = doc(this.db, 'homes', homeId, 'items', itemId);
+      // Someone may have used it up or deleted it while you were editing.
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists() || snap.data().status !== 'active') throw new FriendlyError('That item is gone.');
+        tx.update(ref, {
+          name,
+          locationId: input.locationId,
+          expiryDate: input.expiryDate,
+          openedOn: input.openedOn,
+          daysGoodAfterOpening: input.daysGoodAfterOpening,
+        });
+      });
+    });
+  }
+
   finishItem(homeId: string, itemId: string, how: 'used' | 'binned') {
     return this.wrap(async () => {
       await updateDoc(doc(this.db, 'homes', homeId, 'items', itemId), {
@@ -668,6 +706,27 @@ export class FirebaseBackend implements Backend {
         createdAt: serverTimestamp(),
       });
     });
+  }
+
+  updateChore(homeId: string, choreId: string, input: ChoreEdit) {
+    return this.wrap(async () => {
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      const ref = doc(this.db, 'homes', homeId, 'chores', choreId);
+      if (!(await getDoc(ref)).exists()) throw new FriendlyError('That chore is gone.');
+      await updateDoc(ref, {
+        title,
+        assigneeId: input.assigneeId,
+        points: input.points,
+        repeatEveryDays: input.repeatEveryDays,
+        nextDue: input.nextDue,
+      });
+    });
+  }
+
+  /** Points already earned from it stay. */
+  deleteChore(homeId: string, choreId: string) {
+    return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'chores', choreId)));
   }
 
   completeChore(homeId: string, choreId: string) {

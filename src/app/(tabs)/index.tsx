@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { homeProgress, stockRows, todaysChores } from '../../data/derive';
@@ -126,24 +126,34 @@ export default function TodayScreen() {
       <View style={{ gap: 10 }}>
         <SectionTitle
           right={
-            fun ? (
-              <Txt variant="bold" size={13} color={c.muted}>
-                {progress.leaderboard.slice(0, 3).map((p) => `${p.name} ${p.points}`).join(' · ')}
-              </Txt>
-            ) : undefined
+            <Link href="/chores" accessibilityLabel="See all chores" style={{ paddingVertical: 4 }}>
+              {fun ? (
+                <Txt variant="bold" size={13} color={c.muted}>
+                  {progress.leaderboard.slice(0, 3).map((p) => `${p.name} ${p.points}`).join(' · ')}
+                </Txt>
+              ) : (
+                <Txt variant="heavy" size={14} color={c.link}>See all</Txt>
+              )}
+            </Link>
           }
         >
           {fun ? 'Chores' : 'Chores today'}
         </SectionTitle>
         <Card>
           {chores.length === 0 ? (
-            <Row><Txt size={14} color={c.muted}>No chores due today.</Txt></Row>
+            <Pressable accessibilityRole="link" accessibilityLabel="No chores due today. See all chores" onPress={() => router.navigate('/chores')}>
+              <Row>
+                <Txt size={14} color={c.muted} style={{ flex: 1 }}>No chores due today.</Txt>
+                <Icon name="chevronRight" size={16} color={c.muted} />
+              </Row>
+            </Pressable>
           ) : (
             chores.map((ch, i) => (
               <View key={ch.chore.id}>
                 {i > 0 ? <Divider /> : null}
                 <ChoreLine
                   row={ch}
+                  open={{ label: `${ch.chore.title}, open Chores`, icon: 'chevronRight', onPress: () => router.navigate('/chores') }}
                   who={memberName(ch.chore.assigneeId)}
                   onToggle={() =>
                     act((b) => (ch.done ? (ch.myCompletionId ? b.uncompleteChore(ch.chore.homeId, ch.myCompletionId) : Promise.resolve()) : b.completeChore(ch.chore.homeId, ch.chore.id)))

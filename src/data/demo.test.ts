@@ -103,6 +103,23 @@ describe('today helpers on the sample data', () => {
     expect(rows.find((r) => r.item.name === 'Fresh milk')?.label).toBe('1 day');
   });
 
+  it('edits items, chores and upkeep, and deletes chores', async () => {
+    let snap = await demo.loadHome('h-family');
+    const milk = snap.items.find((i) => i.name === 'Fresh milk')!;
+    await demo.updateItem('h-family', milk.id, { name: ' Oat milk ', locationId: null, expiryDate: '2027-01-05', openedOn: null, daysGoodAfterOpening: null });
+    await demo.updateChore('h-family', 'c-plants', { title: 'Water the herbs', assigneeId: null, points: 5, repeatEveryDays: 2, nextDue: '2027-01-03' });
+    const job = snap.upkeep.find((u) => u.kind === 'task')!;
+    await demo.updateUpkeep('h-family', job.id, { title: 'Clean the aircon', kind: 'task', repeatEveryMonths: 6, nextDue: '2027-02-01', notes: ' Call first ' });
+
+    snap = await demo.loadHome('h-family');
+    expect(snap.items.find((i) => i.id === milk.id)).toMatchObject({ name: 'Oat milk', expiryDate: '2027-01-05', visibility: milk.visibility, status: 'active' });
+    expect(snap.chores.find((c) => c.id === 'c-plants')).toMatchObject({ title: 'Water the herbs', assigneeId: null, points: 5, repeatEveryDays: 2, nextDue: '2027-01-03' });
+    expect(snap.upkeep.find((u) => u.id === job.id)).toMatchObject({ title: 'Clean the aircon', repeatEveryMonths: 6, nextDue: '2027-02-01', notes: 'Call first' });
+
+    await demo.deleteChore('h-family', 'c-plants');
+    expect((await demo.loadHome('h-family')).chores.some((c) => c.id === 'c-plants')).toBe(false);
+  });
+
   it('keeps a shopping list per home', async () => {
     await demo.addListItem('h-family', '  Milk ', '2');
     let list = (await demo.loadHome('h-family')).listItems;

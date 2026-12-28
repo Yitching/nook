@@ -9,6 +9,8 @@ import type {
   HomeSnapshot,
   HomeSummary,
   Item,
+  ChoreEdit,
+  ItemEdit,
   ListItem,
   Location,
   NewChore,
@@ -467,6 +469,21 @@ export class DemoBackend implements Backend {
     });
   }
 
+  async updateUpkeep(homeId: string, upkeepId: string, input: NewUpkeep) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const job = s.upkeep.find((u) => u.id === upkeepId && u.homeId === homeId);
+      if (!job) throw new FriendlyError('That job is gone.');
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      job.title = title;
+      job.kind = input.kind;
+      job.repeatEveryMonths = input.kind === 'task' ? input.repeatEveryMonths : null;
+      job.nextDue = input.nextDue;
+      job.notes = input.notes?.trim() || null;
+    });
+  }
+
   async completeUpkeep(homeId: string, upkeepId: string) {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
@@ -511,6 +528,20 @@ export class DemoBackend implements Backend {
     return item;
   }
 
+  async updateItem(_homeId: string, itemId: string, input: ItemEdit) {
+    await this.mutate((s) => {
+      const item = this.findVisibleItem(s, itemId);
+      if (item.status !== 'active') throw new FriendlyError('That item is gone.');
+      const name = input.name.trim().slice(0, 80);
+      if (!name) throw new FriendlyError('Give it a name.');
+      item.name = name;
+      item.locationId = input.locationId;
+      item.expiryDate = input.expiryDate;
+      item.openedOn = input.openedOn;
+      item.daysGoodAfterOpening = input.daysGoodAfterOpening;
+    });
+  }
+
   async finishItem(_homeId: string, itemId: string, how: 'used' | 'binned') {
     await this.mutate((s) => {
       const item = this.findVisibleItem(s, itemId);
@@ -531,6 +562,28 @@ export class DemoBackend implements Backend {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
       s.chores.push({ id: newId('c'), homeId, ...input, title: input.title.trim(), nextDue: today() });
+    });
+  }
+
+  async updateChore(homeId: string, choreId: string, input: ChoreEdit) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const chore = s.chores.find((c) => c.id === choreId && c.homeId === homeId);
+      if (!chore) throw new FriendlyError('That chore is gone.');
+      const title = input.title.trim().slice(0, 80);
+      if (!title) throw new FriendlyError('Give it a name.');
+      chore.title = title;
+      chore.assigneeId = input.assigneeId;
+      chore.points = input.points;
+      chore.repeatEveryDays = input.repeatEveryDays;
+      chore.nextDue = input.nextDue;
+    });
+  }
+
+  async deleteChore(homeId: string, choreId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.chores = s.chores.filter((c) => !(c.id === choreId && c.homeId === homeId));
     });
   }
 

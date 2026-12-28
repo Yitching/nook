@@ -1,24 +1,27 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, parseUserDate, today } from '../lib/dates';
-import { SHELF_LIFE_CHOICES, useBySentence } from '../lib/expiry';
+import { SHELF_LIFE_CHOICES, useBySentence as sentenceForUseBy } from '../lib/expiry';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon, Mascot } from '../ui/art';
-import { Button, Card, Field, Pill, Screen, Toggle, Txt } from '../ui/kit';
+import { Button, Card, Field, Message, Pill, Screen, Toggle, Txt } from '../ui/kit';
 
+/** Adds an item, or edits one when opened with ?id=. */
 export default function AddItemScreen() {
   const { snapshot, activeHome, act } = useNook();
   const { theme, fun } = useTheme();
   const c = theme.colors;
-  const [name, setName] = useState('');
-  const [locationId, setLocationId] = useState<string | null>(snapshot?.locations[0]?.id ?? null);
-  const [expiryText, setExpiryText] = useState('');
-  const [opened, setOpened] = useState(false);
-  const [openedText, setOpenedText] = useState(formatDay(today()));
-  const [shelfLife, setShelfLife] = useState<number>(7);
-  const [isPrivate, setPrivate] = useState(false);
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const [editing] = useState(() => snapshot?.items.find((i) => i.id === id && i.status === 'active') ?? null);
+  const [name, setName] = useState(editing?.name ?? '');
+  const [locationId, setLocationId] = useState<string | null>(editing ? editing.locationId : snapshot?.locations[0]?.id ?? null);
+  const [expiryText, setExpiryText] = useState(editing?.expiryDate ? formatDay(editing.expiryDate) : '');
+  const [opened, setOpened] = useState(!!editing?.openedOn);
+  const [openedText, setOpenedText] = useState(formatDay(editing?.openedOn ?? today()));
+  const [shelfLife, setShelfLife] = useState<number>(editing?.daysGoodAfterOpening ?? 7);
+  const [isPrivate, setPrivate] = useState(editing?.visibility === 'private');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,26 +31,32 @@ export default function AddItemScreen() {
   const openedBad = opened && !openedOn;
   const others = (snapshot?.members.length ?? 1) - 1;
 
+  const close = (): void => (router.canGoBack() ? router.back() : router.replace('/stock'));
+
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
+      // An unopened item can already know how long it lasts once open; keep that.
+      const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
+      const details = { name, locationId, expiryDate, openedOn, daysGoodAfterOpening };
       await act((b) =>
-        b.addItem(activeHome!.id, {
-          name,
-          locationId,
-          expiryDate,
-          openedOn,
-          daysGoodAfterOpening: opened ? shelfLife : null,
-          private: isPrivate,
-        }),
+        editing ? b.updateItem(editing.homeId, editing.id, details) : b.addItem(activeHome!.id, { ...details, private: isPrivate }),
       );
-      router.back();
+      close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
       setBusy(false);
     }
   };
+
+  if (id && !editing) {
+    return (
+      <Screen>
+        <Message title="That item is gone" body="Someone may have used it up or deleted it." action={<Button label="Back to Stock" onPress={close} />} />
+      </Screen>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -56,16 +65,16 @@ export default function AddItemScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
-            onPress={() => router.back()}
+            onPress={close}
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}
           >
             <Icon name="close" size={18} strokeWidth={2.4} />
           </Pressable>
-          <Txt variant="head" size={24} accessibilityRole="header">Add item</Txt>
+          <Txt variant="head" size={24} accessibilityRole="header">{editing ? 'Edit item' : 'Add item'}</Txt>
           <View style={{ width: 44 }} />
         </View>
 
-        <Field label="Name" value={name} onChangeText={setName} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus />
+        <Field label="Name" value={name} onChangeText={setName} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
 
         <View style={{ gap: 8 }}>
           <Txt variant="heavy" size={14}>Where is it?</Txt>
@@ -106,13 +115,13 @@ export default function AddItemScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: c.warmBg }}>
           {fun ? <Mascot size={40} /> : <Icon name="today" size={18} color={c.warmInk} />}
           <Txt variant="bold" size={14} color={c.warmInk} style={{ flex: 1 }}>
-            {useBySentence({ expiryDate, openedOn, daysGoodAfterOpening: opened ? shelfLife : null })}
+            {sentenceForUseBy({ expiryDate, openedOn, daysGoodAfterOpening: opened ? shelfLife : null })}
           </Txt>
         </View>
 
         <View style={{ gap: 8 }}>
           <Txt variant="heavy" size={14}>Who can see it</Txt>
-          <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.track }}>
+          {editing ? null : <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.track }}>
             {[
               { label: 'Everyone here', value: false },
               { label: 'Only me', value: true },
@@ -131,7 +140,7 @@ export default function AddItemScreen() {
                 </Pressable>
               );
             })}
-          </View>
+          </View>}
           <Txt size={13} color={c.muted}>
             {isPrivate
               ? 'Only you see it, and only you get its reminders.'
@@ -145,7 +154,7 @@ export default function AddItemScreen() {
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 30, backgroundColor: c.bg, borderTopWidth: Math.max(theme.shape.borderWidth, 1), borderTopColor: c.line }}>
         <Button
-          label={`Add to ${activeHome?.name ?? 'home'}`}
+          label={editing ? 'Save changes' : `Add to ${activeHome?.name ?? 'home'}`}
           busy={busy}
           disabled={!name.trim() || expiryBad || openedBad}
           onPress={save}

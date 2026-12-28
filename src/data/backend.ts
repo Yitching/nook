@@ -1,6 +1,8 @@
 import type {
   HomeSnapshot,
   HomeSummary,
+  ChoreEdit,
+  ItemEdit,
   NewChore,
   NewItem,
   NewUpkeep,
@@ -57,9 +59,12 @@ export interface Backend {
 
   loadHome(homeId: string): Promise<HomeSnapshot>;
   addItem(homeId: string, item: NewItem): Promise<void>;
+  updateItem(homeId: string, itemId: string, item: ItemEdit): Promise<void>;
   finishItem(homeId: string, itemId: string, how: 'used' | 'binned'): Promise<void>;
   deleteItem(homeId: string, itemId: string): Promise<void>;
   addChore(homeId: string, chore: NewChore): Promise<void>;
+  updateChore(homeId: string, choreId: string, chore: ChoreEdit): Promise<void>;
+  deleteChore(homeId: string, choreId: string): Promise<void>;
   completeChore(homeId: string, choreId: string): Promise<void>;
   uncompleteChore(homeId: string, completionId: string): Promise<void>;
 
@@ -70,6 +75,7 @@ export interface Backend {
   clearCheckedListItems(homeId: string): Promise<void>;
 
   addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
+  updateUpkeep(homeId: string, upkeepId: string, upkeep: NewUpkeep): Promise<void>;
   /** Marks a task done today and moves it to its next date. */
   completeUpkeep(homeId: string, upkeepId: string): Promise<void>;
   deleteUpkeep(homeId: string, upkeepId: string): Promise<void>;
