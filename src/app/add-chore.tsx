@@ -28,7 +28,7 @@ export default function AddChoreScreen() {
   const { snapshot, me, activeHome, act } = useNook();
   const { theme, fun } = useTheme();
   const c = theme.colors;
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date: onDate } = useLocalSearchParams<{ id?: string; date?: string }>();
   const [editing] = useState(() => snapshot?.chores.find((ch) => ch.id === id) ?? null);
   const [title, setTitle] = useState(editing?.title ?? '');
   // A chore can still point at someone who has left; that becomes "Anyone".
@@ -37,7 +37,7 @@ export default function AddChoreScreen() {
   );
   const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? editing.repeatEveryDays ? { n: editing.repeatEveryDays, in: 'days' } : null : { n: 7, in: 'days' });
   const [points, setPoints] = useState(editing?.points ?? 10);
-  const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
+  const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(parseUserDate(onDate ?? '') ?? today()));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

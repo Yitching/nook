@@ -81,7 +81,7 @@ function ToastBar({ toast, busy, onUndo, onClose }: { toast: Toast | null; busy:
     return () => clearTimeout(timer);
   }, [toast]);
   // Clear of the tab bar, and of the Add button on the tabs that have one.
-  const above = ['/stock', '/chores'].includes(path) ? 162 : ['/', '/lists', '/bills'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 92 : 20;
+  const above = path === '/stock' ? 162 : ['/', '/lists', '/chores', '/bills'].includes(path) ? 94 : path === '/add-item' ? 88 : path === '/put-away' ? 92 : 20;
   return (
     <View
       role="status"

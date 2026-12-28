@@ -8,7 +8,7 @@ import { formatMoney } from '../../lib/money';
 import { monthStart } from '../../lib/progress';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BillLine } from '../../ui/BillLine';
-import { Card, Divider, Message, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
 import { Avatar, HomeLine, TabTitle } from '../../ui/parts';
 
 export default function BillsScreen() {
@@ -43,7 +43,7 @@ export default function BillsScreen() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <SectionTitle right={<TextAction label="+ Add" name="Add a bill" onPress={() => router.push('/add-bill')} />}>Bills</SectionTitle>
+        <SectionTitle right={<AddPill label="Add bill" onPress={() => router.push('/add-bill')} />}>Bills</SectionTitle>
         <Card>
           {bills.length === 0 ? (
             <Row><Txt size={14} color={c.muted}>Add what your home pays, like rent, internet and electricity. nook reminds whoever pays it.</Txt></Row>
@@ -59,7 +59,7 @@ export default function BillsScreen() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <SectionTitle right={<TextAction label="+ Add" name="Add an expense" onPress={() => router.push('/add-expense')} />}>Spending</SectionTitle>
+        <SectionTitle right={<AddPill label="Add expense" onPress={() => router.push('/add-expense')} />}>Spending</SectionTitle>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pill compact label="This month" selected={!lastMonth} onPress={() => setLastMonth(false)} />
           <Pill compact label="Last month" selected={lastMonth} onPress={() => setLastMonth(true)} />

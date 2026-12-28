@@ -27,12 +27,14 @@ export default function AddUpkeepScreen() {
   const { snapshot, activeHome, act } = useNook();
   const { theme } = useTheme();
   const c = theme.colors;
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date: onDate } = useLocalSearchParams<{ id?: string; date?: string }>();
   const [editing] = useState(() => snapshot?.upkeep.find((u) => u.id === id) ?? null);
+  // The day picked on the calendar, if it was opened from there.
+  const firstDate = parseUserDate(onDate ?? '') ?? today();
   const [kind, setKind] = useState<UpkeepKind>(editing?.kind ?? 'task');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? savedGap(editing) : { n: 3, in: 'months' });
-  const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
+  const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(firstDate));
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export default function AddUpkeepScreen() {
     // The picker is hidden for warranties; don't bring back a half-typed number.
     setRepeat((r) => (r === undefined ? { n: 3, in: 'months' } : r));
     // Warranties usually run a year or more from today; jobs are often due now.
-    setDateText(formatDay(next === 'warranty' ? addMonths(today(), 12) : today()));
+    setDateText(formatDay(next === 'warranty' ? addMonths(today(), 12) : firstDate));
   };
 
   const save = async () => {

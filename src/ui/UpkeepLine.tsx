@@ -26,13 +26,13 @@ function subtitle(u: Upkeep): string {
 }
 
 /** One upkeep job or warranty. Tapping it opens a sheet to mark it done, edit it or remove it. */
-export function UpkeepLine({ upkeep: u }: { upkeep: Upkeep }) {
+export function UpkeepLine({ upkeep: u, expected = false }: { upkeep: Upkeep; expected?: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const [open, setOpen] = useState(false);
   const days = u.nextDue ? daysBetween(today(), u.nextDue) : null;
   const ended = u.kind === 'warranty' && days !== null && days < 0;
-  const label = days === null ? (u.kind === 'task' ? 'Done' : '') : ended ? 'Ended' : upkeepDueLabel(u, days);
+  const label = expected ? 'Expected' : days === null ? (u.kind === 'task' ? 'Done' : '') : ended ? 'Ended' : upkeepDueLabel(u, days);
 
   return (
     <>
@@ -44,7 +44,7 @@ export function UpkeepLine({ upkeep: u }: { upkeep: Upkeep }) {
           <View style={{ flex: 1, gap: 2 }}>
             <Txt variant="heavy" size={15}>{u.title}</Txt>
             <Txt size={13} color={c.muted}>{subtitle(u)}</Txt>
-            {label ? <View style={{ marginTop: 3, alignItems: 'flex-start' }}><Chip label={label} tone={days === null || ended ? 'none' : tone(u, days)} /></View> : null}
+            {label ? <View style={{ marginTop: 3, alignItems: 'flex-start' }}><Chip label={label} tone={days === null || ended || expected ? 'none' : tone(u, days)} /></View> : null}
           </View>
           <Icon name="chevronRight" size={18} color={c.muted} />
         </Row>

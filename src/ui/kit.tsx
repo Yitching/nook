@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
+import { Icon } from './art';
 import type { Theme } from '../theme/tokens';
 
 type Variant = 'head' | 'body' | 'bold' | 'heavy';
@@ -274,11 +275,30 @@ export function Screen({ children, scroll = true, padBottom = 96 }: { children: 
 }
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  // On a page zoomed right in, whatever is on the right goes underneath.
+  const narrow = useWindowDimensions().width < 250;
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: right ? 44 : undefined }}>
+    <View style={{ flexDirection: 'row', flexWrap: narrow ? 'wrap' : 'nowrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: right ? 44 : undefined }}>
       <Txt variant="head" size={19} accessibilityRole="header" aria-level={2} style={{ flexShrink: 1 }}>{children}</Txt>
       {right}
     </View>
+  );
+}
+
+/** Adds to the section it's beside, and says what it adds. */
+export function AddPill({ label, name, onPress }: { label: string; name?: string; onPress(): void }) {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name ?? label}
+      onPress={onPress}
+      style={{ minHeight: 44, flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 11, paddingRight: 15, borderRadius: 22, backgroundColor: c.primary, borderWidth: theme.shape.borderWidth >= 2 ? theme.shape.borderWidth : 0, borderColor: c.line }}
+    >
+      <Icon name="plus" size={16} color={c.onPrimary} strokeWidth={3} />
+      <Txt variant="heavy" size={14} color={c.onPrimary}>{label}</Txt>
+    </Pressable>
   );
 }
 

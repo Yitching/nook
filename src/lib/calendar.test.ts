@@ -1,0 +1,32 @@
+import { expect, test } from 'vitest';
+import type { Chore, Upkeep } from '../data/types';
+import { monthEntries } from './calendar';
+
+const TODAY = '2026-12-10';
+const chore = (id: string, nextDue: string | null, repeatEveryDays: number | null): Chore => ({ id, homeId: 'h', title: id, assigneeId: null, points: 5, nextDue, repeatEveryDays });
+const job = (id: string, nextDue: string | null, over: Partial<Upkeep> = {}): Upkeep => ({ id, homeId: 'h', title: id, kind: 'task', repeatEveryMonths: null, nextDue, lastDone: null, notes: null, ...over });
+const days = (chores: Chore[], upkeep: Upkeep[], month: string) =>
+  [...monthEntries(chores, upkeep, month, TODAY)].flatMap(([day, list]) => list.map((e) => `${day.slice(5)} ${e.id}${e.expected ? '?' : ''}`)).sort();
+
+test('works out later repeats, and marks them as expected', () => {
+  expect(days([chore('bins', '2026-12-15', 7)], [], TODAY)).toEqual(['12-15 bins', '12-22 bins?', '12-29 bins?']);
+  expect(days([chore('bins', '2026-12-15', 7)], [], '2027-01-20')).toEqual(['01-05 bins?', '01-12 bins?', '01-19 bins?', '01-26 bins?']);
+  expect(days([], [job('aircon', '2026-12-20', { repeatEveryMonths: 3 })], '2027-03-01')).toEqual(['03-20 aircon?']);
+  expect(days([], [job('kettle', '2026-12-20', { repeatEveryDays: 10 })], TODAY)).toEqual(['12-20 kettle', '12-30 kettle?']);
+});
+
+test('puts overdue things on today and counts on from there', () => {
+  expect(days([chore('bins', '2026-12-01', 14)], [], TODAY)).toEqual(['12-10 bins', '12-24 bins?']);
+  expect(days([], [job('filter', '2026-11-20')], TODAY)).toEqual(['12-10 filter']);
+});
+
+test('shows a warranty on the day it ends, once, and skips finished one-offs', () => {
+  const upkeep = [job('fridge', '2026-12-05', { kind: 'warranty' }), job('done', null)];
+  expect(days([chore('gone', null, null)], upkeep, TODAY)).toEqual(['12-05 fridge']);
+});
+
+test('knows what comes round every day', () => {
+  const entries = [...monthEntries([chore('dishes', TODAY, 1)], [], TODAY, TODAY).values()].flat();
+  expect(entries).toHaveLength(22);
+  expect(entries.every((e) => e.daily)).toBe(true);
+});
