@@ -12,6 +12,7 @@ import { Hint } from '../../ui/Hint';
 import { HomeLine } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
 import { useDo, useToast } from '../../ui/Toast';
+import { useBigText } from '../../ui/useBigText';
 
 /** Things finished this month that aren't on the list yet: quick to add back. */
 function suggestions(finished: string[], onList: ListItem[]): string[] {
@@ -32,6 +33,7 @@ export default function ListsScreen() {
   const { theme, fun } = useTheme();
   const c = theme.colors;
   const { width } = useWindowDimensions();
+  const { big, probe } = useBigText();
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');
   const [adding, setAdding] = useState(false);
@@ -186,8 +188,9 @@ export default function ListsScreen() {
         <HomeLine detail={`${toBuy.length} to buy`} />
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-        <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: big ? 'column' : 'row', gap: 8, alignItems: big ? 'stretch' : 'flex-start' }}>
+        {probe}
+        <View style={big ? null : { flex: 1 }}>
           <Field
             ref={nameField}
             value={name}
@@ -201,7 +204,7 @@ export default function ListsScreen() {
             onSubmitEditing={() => add()}
           />
         </View>
-        <View style={{ width: 112 }}>
+        <View style={big ? null : { width: 112 }}>
           <Field value={quantity} onChangeText={setQuantity} placeholder="How many" accessibilityLabel="How many" maxLength={30} onSubmitEditing={() => add()} />
         </View>
       </View>

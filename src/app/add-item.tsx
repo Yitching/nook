@@ -103,8 +103,8 @@ export default function AddItemScreen() {
       <FormHeader title={editing ? 'Edit item' : 'Add item'} onClose={requestClose} />
 
         <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-            <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 170 }}>
               <Field ref={nameField} label="Name" value={name} onChangeText={(v) => { setName(v); setError(null); }} error={error === 'Type a name first.' ? error : null} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
             </View>
             <View style={{ width: 96 }}>
