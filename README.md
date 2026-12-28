@@ -79,11 +79,13 @@ These values identify your Firebase project, and are safe to ship in the app: th
 
 ### Deploy the web app to Vercel
 
-`vercel.json` already tells Vercel how to build: `npx expo export --platform web` into `dist/`, sending every page to `index.html` so links like `/stock` work on refresh.
+`vercel.json` already tells Vercel how to build: `npx expo export --platform web` into `dist/`, then publishing the database rules, sending every page to `index.html` so links like `/stock` work on refresh.
 
 1. In Vercel, open the project → **Settings → Environment Variables**. Add the four `EXPO_PUBLIC_FIREBASE_*` values above for Production (and Preview, if you want previews to work).
 2. **Redeploy**. Expo bakes these values in at build time, so a deploy from before you added them still runs in demo mode.
 3. In Firebase, **Authentication → Settings → Authorized domains**: add your Vercel domain (for example `nook-yourname.vercel.app`). That keeps password reset links and future sign-in options working there.
+
+Once `FIREBASE_SERVICE_ACCOUNT` is set (see below), every deploy of the live site also publishes `firebase/firestore.rules` if they changed (`scripts/publish-rules.mjs`), so there's nothing to paste. `/rules-status.json` on the site says what happened. If publishing fails, the deploy stops and the previous version stays up.
 
 ### Turn on morning reminders
 
@@ -191,5 +193,6 @@ src/lib/          dates, expiry, chores, upkeep and progress logic
 firebase/         Firestore security rules and their tests
 api/              Vercel functions: the daily reminders and the test notification
 server/           the reminder digest, used by api/
+scripts/          publishes the database rules during a deploy
 public/           web app manifest, icons and service worker
 ```
