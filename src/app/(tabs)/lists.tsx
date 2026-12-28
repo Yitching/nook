@@ -6,6 +6,7 @@ import type { ListItem } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Icon, Mascot } from '../../ui/art';
 import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { Sheet } from '../../ui/Sheet';
 
 /** Things finished this month that aren't on the list yet: quick to add back. */
 function suggestions(finished: string[], onList: ListItem[]): string[] {
@@ -29,6 +30,9 @@ export default function ListsScreen() {
   const [quantity, setQuantity] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; quantity: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const finishedNames = useMemo(
     () =>
@@ -64,6 +68,24 @@ export default function ListsScreen() {
     setAdding(false);
   };
 
+  const runEdit = async (change: Parameters<typeof act>[0]) => {
+    setSaving(true);
+    setEditError(null);
+    try {
+      await act(change);
+      setEditing(null);
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveEdit = () => {
+    if (!editing?.name.trim() || saving) return;
+    const { id, name: newName, quantity: newQuantity } = editing;
+    runEdit((b) => b.updateListItem(homeId, id, newName, newQuantity || null));
+  };
+
   const line = (l: ListItem, i: number) => (
     <View key={l.id}>
       {i > 0 ? <Divider /> : null}
@@ -73,7 +95,8 @@ export default function ListsScreen() {
           accessibilityState={{ checked: l.checked }}
           accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}`}
           onPress={() => run((b) => b.setListItemChecked(homeId, l.id, !l.checked))}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}
+          hitSlop={8}
+          style={{ minHeight: 44, justifyContent: 'center' }}
         >
           <View
             style={{
@@ -83,6 +106,13 @@ export default function ListsScreen() {
           >
             {l.checked ? <Icon name="check" size={16} color={c.onPrimary} strokeWidth={3.2} /> : null}
           </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${l.name}`}
+          onPress={() => { setEditError(null); setEditing({ id: l.id, name: l.name, quantity: l.quantity ?? '' }); }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minHeight: 44 }}
+        >
           <View style={{ flex: 1 }}>
             <Txt variant="heavy" size={15} color={l.checked ? c.muted : c.ink} style={l.checked ? { textDecorationLine: 'line-through' } : null}>
               {l.name}
@@ -90,6 +120,7 @@ export default function ListsScreen() {
             </Txt>
             <Txt size={12} color={c.muted}>{l.checked ? `Got by ${who(l.checkedBy)}` : `Added by ${who(l.addedBy)}`}</Txt>
           </View>
+          <Icon name="pencil" size={16} color={c.muted} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -173,6 +204,28 @@ export default function ListsScreen() {
           <Card>{inTrolley.map(line)}</Card>
         </View>
       ) : null}
+
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} title="Edit item">
+        <Field
+          label="Name"
+          value={editing?.name ?? ''}
+          onChangeText={(v) => setEditing((e) => (e ? { ...e, name: v } : e))}
+          maxLength={80}
+          returnKeyType="done"
+          onSubmitEditing={saveEdit}
+        />
+        <Field
+          label="Quantity (optional)"
+          value={editing?.quantity ?? ''}
+          onChangeText={(v) => setEditing((e) => (e ? { ...e, quantity: v } : e))}
+          placeholder="2 packs, 500g…"
+          maxLength={30}
+          returnKeyType="done"
+          onSubmitEditing={saveEdit}
+        />
+        {editError ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{editError}</Txt> : null}
+        <Button label="Save" busy={saving} disabled={!editing?.name.trim()} onPress={saveEdit} />
+      </Sheet>
     </Screen>
   );
 }

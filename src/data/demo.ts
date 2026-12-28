@@ -413,6 +413,18 @@ export class DemoBackend implements Backend {
     });
   }
 
+  async updateListItem(homeId: string, listItemId: string, name: string, quantity: string | null) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const line = s.listItems.find((l) => l.id === listItemId && l.homeId === homeId);
+      if (!line) throw new FriendlyError('That item is gone from the list.');
+      const clean = name.trim().slice(0, 80);
+      if (!clean) throw new FriendlyError('Type what you need.');
+      line.name = clean;
+      line.quantity = quantity?.trim().slice(0, 30) || null;
+    });
+  }
+
   async setListItemChecked(homeId: string, listItemId: string, checked: boolean) {
     await this.mutate((s) => {
       this.requireMember(s, homeId);

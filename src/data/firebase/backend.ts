@@ -550,6 +550,16 @@ export class FirebaseBackend implements Backend {
     });
   }
 
+  updateListItem(homeId: string, listItemId: string, name: string, quantity: string | null) {
+    return this.wrap(async () => {
+      const clean = name.trim().slice(0, 80);
+      if (!clean) throw new FriendlyError('Type what you need.');
+      const ref = doc(this.db, 'homes', homeId, 'listItems', listItemId);
+      if (!(await getDoc(ref)).exists()) throw new FriendlyError('That item is gone from the list.');
+      await updateDoc(ref, { name: clean, quantity: quantity?.trim().slice(0, 30) || null });
+    });
+  }
+
   setListItemChecked(homeId: string, listItemId: string, checked: boolean) {
     return this.wrap(async () => {
       await updateDoc(

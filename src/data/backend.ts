@@ -64,6 +64,7 @@ export interface Backend {
   uncompleteChore(homeId: string, completionId: string): Promise<void>;
 
   addListItem(homeId: string, name: string, quantity: string | null): Promise<void>;
+  updateListItem(homeId: string, listItemId: string, name: string, quantity: string | null): Promise<void>;
   setListItemChecked(homeId: string, listItemId: string, checked: boolean): Promise<void>;
   deleteListItem(homeId: string, listItemId: string): Promise<void>;
   clearCheckedListItems(homeId: string): Promise<void>;

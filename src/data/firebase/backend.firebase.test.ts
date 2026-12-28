@@ -143,6 +143,11 @@ describe('Firebase backend', () => {
     await bob.backend.addListItem(homeId, 'Eggs', '10');
     let list = (await alice.backend.loadHome(homeId)).listItems;
     expect(list).toEqual([expect.objectContaining({ name: 'Eggs', quantity: '10', checked: false, addedBy: bob.auth.currentUser!.uid })]);
+    // Anyone in the home can edit a line; who added it stays the same.
+    await alice.backend.updateListItem(homeId, list[0].id, ' Brown eggs ', '');
+    list = (await bob.backend.loadHome(homeId)).listItems;
+    expect(list[0]).toMatchObject({ name: 'Brown eggs', quantity: null, checked: false, addedBy: bob.auth.currentUser!.uid });
+    await expect(alice.backend.updateListItem(homeId, 'nope', 'Eggs', null)).rejects.toThrow('gone from the list');
     await alice.backend.setListItemChecked(homeId, list[0].id, true);
     list = (await bob.backend.loadHome(homeId)).listItems;
     expect(list[0]).toMatchObject({ checked: true, checkedBy: alice.auth.currentUser!.uid });

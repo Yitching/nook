@@ -110,6 +110,11 @@ describe('today helpers on the sample data', () => {
     expect(milk).toMatchObject({ quantity: '2', checked: false, addedBy: 'u-you' });
     expect((await demo.loadHome('h-alvin')).listItems.some((l) => l.name === 'Milk')).toBe(false);
 
+    await demo.updateListItem('h-family', milk.id, ' Oat milk ', '3 cartons');
+    list = (await demo.loadHome('h-family')).listItems;
+    expect(list.find((l) => l.id === milk.id)).toMatchObject({ name: 'Oat milk', quantity: '3 cartons', checked: false });
+    await expect(demo.updateListItem('h-family', milk.id, '  ', null)).rejects.toThrow('Type what you need.');
+
     await demo.setListItemChecked('h-family', milk.id, true);
     list = (await demo.loadHome('h-family')).listItems;
     expect(list.find((l) => l.id === milk.id)).toMatchObject({ checked: true, checkedBy: 'u-you' });
