@@ -29,6 +29,20 @@ function timeZone(): string {
   }
 }
 
+/** Rejects if a step never answers, so the switch can't hang without saying why. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('Timed out'), { code: 'timed-out' })), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+function codeOf(e: unknown): string {
+  const { code, name } = (e ?? {}) as { code?: unknown; name?: unknown };
+  return typeof code === 'string' ? code : typeof name === 'string' ? name : 'unknown';
+}
+
 type Saved = { uid: string; id: string };
 
 function saved(): Saved | null {
@@ -101,13 +115,29 @@ export function makeNotifications({ app, auth, db }: { app: FirebaseApp; auth: A
     async enable() {
       const uid = auth.currentUser?.uid;
       if (!uid) throw new Error('Please sign in again.');
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') throw new Error('nook needs permission to show notifications.');
+      const permission = await within(30_000, Notification.requestPermission()).catch(() => 'default' as const);
+      if (permission === 'denied') {
+        throw new Error('Notifications are blocked for nook. Allow them in your browser’s site settings, then open nook again.');
+      }
+      if (permission !== 'granted') {
+        throw new Error('Your phone hasn’t allowed notifications yet. Try again and tap Allow. If nothing pops up, allow them in your browser’s site settings.');
+      }
+      let t: string;
       try {
-        await saveDevice(uid, await token());
+        t = await within(30_000, token());
       } catch (e) {
-        console.warn('Turning on notifications failed', e);
-        throw new Error('Couldn’t turn on notifications on this device. Please try again later.');
+        console.warn('Getting a notification token failed', e);
+        throw new Error(`Couldn’t connect this device to Google’s notification service. (${codeOf(e)})`);
+      }
+      try {
+        await within(20_000, saveDevice(uid, t));
+      } catch (e) {
+        console.warn('Saving this device failed', e);
+        throw new Error(
+          codeOf(e) === 'permission-denied'
+            ? 'The database didn’t allow this device to be saved. Its rules need updating in Firebase.'
+            : `Couldn’t save this device. (${codeOf(e)})`,
+        );
       }
     },
 

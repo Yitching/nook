@@ -49,6 +49,7 @@ export function DeviceNotificationsRow({ notifications }: { notifications: Devic
 
   const toggle = (on: boolean) =>
     run(async () => {
+      if (on) setMessage({ text: 'Turning on… If your phone asks, tap Allow.', error: false });
       if (on) await notifications.enable();
       else await notifications.disable();
       setState({ kind: 'ready', enabled: on });

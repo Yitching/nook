@@ -141,7 +141,7 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange(v:
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      aria-checked={value}
       onPress={() => onChange(!value)}
       hitSlop={6}
       style={{
