@@ -35,7 +35,7 @@ export default function TodayScreen() {
   const { snapshot, me } = useNook();
   const toggleChore = useToggleChore();
   const { big: tight, probe } = useBigText();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [picked, setPicked] = useState<StockRow | null>(null);
   const { theme, fun } = useTheme();
   const c = theme.colors;
@@ -60,7 +60,7 @@ export default function TodayScreen() {
   return (
     <Screen>
       {probe}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: width < 250 ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <HomeSwitcherPill />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {fun && !tight ? <StreakBadge days={progress.streak} /> : null}
