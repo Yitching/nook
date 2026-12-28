@@ -4,6 +4,7 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { findProduct, rememberProduct } from '../lib/products';
+import { readAmount } from '../lib/shopping';
 import { SHELF_LIFE_CHOICES, expiryDate as lastGoodDay, useBySentence as sentenceForUseBy } from '../lib/expiry';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon, Mascot } from '../ui/art';
@@ -74,14 +75,16 @@ export default function AddItemScreen() {
     try {
       // An unopened item can already know how long it lasts once open; keep that.
       const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
-      const details = { name, ...(quantity.trim() !== (editing?.quantity ?? '') ? { quantity: quantity.trim() || null } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening };
+      // "Rice 5kg" can go in the first box, as it can on the shopping list.
+      const read = !editing && !quantity.trim() ? readAmount(name) : { name: name.trim(), quantity: quantity.trim() || null };
+      const details = { name: read.name, ...(read.quantity !== (editing?.quantity ?? null) ? { quantity: read.quantity } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening };
       await act(async (b) => {
         if (editing) await b.updateItem(editing.homeId, editing.id, details);
         else await b.addItem(activeHome!.id, { ...details, private: isPrivate });
       });
-      if (barcode) await rememberProduct(barcode, name);
+      if (barcode) await rememberProduct(barcode, read.name);
       const useBy = lastGoodDay({ expiryDate, openedOn, daysGoodAfterOpening });
-      toast({ text: `${name.trim()} ${editing ? 'saved' : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
+      toast({ text: `${read.name}${!editing && read.quantity ? ` (${read.quantity})` : ''} ${editing ? 'saved' : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -142,7 +145,7 @@ export default function AddItemScreen() {
 
         {more ? null : (
           <Pressable accessibilityRole="button" aria-expanded={false} onPress={() => setMore(true)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Txt variant="heavy" size={15} color={c.link} style={{ flex: 1 }}>Already open, or only for you?</Txt>
+            <Txt variant="heavy" size={15} color={c.link} style={{ flex: 1 }}>More options: opened, private</Txt>
             <Icon name="chevronDown" size={18} color={c.link} />
           </Pressable>
         )}

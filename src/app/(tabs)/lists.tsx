@@ -83,7 +83,7 @@ export default function ListsScreen() {
             for (const w of fresh) ids.push(await b.addListItem(homeId, w.name, w.quantity));
             return ids;
           },
-          `${fresh.length === 1 ? fresh[0].name : `${fresh.length} things`} added. ${already}`.trim(),
+          `${fresh.length === 1 ? `${fresh[0].name}${fresh[0].quantity ? ` (${fresh[0].quantity})` : ''}` : `${fresh.length} things`} added. ${already}`.trim(),
           async (b, ids) => {
             for (const id of ids) await b.deleteListItem(homeId, id);
           },

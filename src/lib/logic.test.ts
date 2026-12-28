@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, addMonths, daysBetween, monthGrid, parseUserDate } from './dates';
-import { readList } from './shopping';
+import { readAmount, readList } from './shopping';
 import { guessPlace } from './putAway';
 import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
 import type { Location, Upkeep } from '../data/types';
@@ -59,6 +59,16 @@ describe('shopping list typing', () => {
       { name: 'Rice', quantity: null }, { name: 'Onions', quantity: '3' }, { name: 'Milk', quantity: '2' },
     ]);
   });
+  it.each([
+    ['rice 5kg', 'rice', '5kg'], ['eggs 30', 'eggs', '30'], ['Eggs x10', 'Eggs', '10'], ['2x milk', 'milk', '2'], ['2 milk', 'milk', '2'], ['Milk 2', 'Milk', '2'],
+    ['1 bunch kangkong', 'kangkong', '1 bunch'], ['500g mince', 'mince', '500g'], ['2 packs of noodles', 'noodles', '2 packs'], ['toilet paper 10 rolls', 'toilet paper', '10 rolls'],
+  ])('reads an amount in “%s”', (typed, name, quantity) => {
+    expect(readAmount(typed)).toEqual({ name, quantity });
+  });
+  it.each(['Sunscreen SPF 50', 'Milo 3 in 1', '3 in 1 coffee', 'Omega 3', 'Heinz 57', '50 plus', '100 Plus', '7 Up', '3 layer pork', '5 spice', 'Vitamin B12', 'WD40', 'A4 paper', 'Coke Zero', 'Size 4 nappies', '3-in-1 coffee'])(
+    'keeps “%s” whole', (typed) => {
+      expect(readAmount(typed)).toEqual({ name: typed, quantity: null });
+    });
   it('reads sizes, and leaves typed quantities alone', () => {
     expect(readList('Coke 1.5L, rice 5kg, Eggs 1 dozen, Vitamin B12')).toEqual([
       { name: 'Coke', quantity: '1.5L' }, { name: 'rice', quantity: '5kg' }, { name: 'Eggs', quantity: '1 dozen' }, { name: 'Vitamin B12', quantity: null },
