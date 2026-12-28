@@ -14,43 +14,77 @@ const TABS: Record<string, { label: string; icon: keyof typeof ICONS }> = {
   home: { label: 'Home', icon: 'home' },
 };
 
+/** A bar that floats above the phone's own home bar, so the two never read as one block. */
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
+  const { hardShadow: hard, softShadow, borderWidth } = theme.shape;
+  const radius = 26;
+  const soft = softShadow ?? { color: c.ink, opacity: 0.1, radius: 12, y: 3 };
   return (
     <View
-      accessibilityRole="tablist"
       style={{
-        flexDirection: 'row',
-        backgroundColor: c.surface,
-        borderTopWidth: Math.max(theme.shape.borderWidth, 1),
-        borderTopColor: c.line,
-        paddingTop: 8,
-        paddingBottom: Math.max(insets.bottom, 12),
+        backgroundColor: c.bg,
+        paddingTop: 6,
+        paddingHorizontal: 12,
+        paddingBottom: insets.bottom + 10 + (hard?.y ?? 0),
       }}
     >
-      {state.routes.map((route, index) => {
-        const tab = TABS[route.name];
-        if (!tab) return null;
-        const focused = state.index === index;
-        const color = focused ? c.link : c.muted;
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: focused }}
-            accessibilityLabel={tab.label}
-            onPress={() => {
-              if (!focused) navigateToTab(route.key);
+      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}>
+        {hard ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute', top: hard.y, left: hard.x, right: -hard.x, bottom: -hard.y,
+              backgroundColor: hard.color, borderRadius: radius,
             }}
-            style={{ flex: 1, alignItems: 'center', gap: 3, minHeight: 44 }}
-          >
-            <Icon name={tab.icon} size={24} color={color} />
-            <Txt variant={focused ? 'heavy' : 'bold'} size={11} color={color}>{tab.label}</Txt>
-          </Pressable>
-        );
-      })}
+          />
+        ) : null}
+        <View
+          accessibilityRole="tablist"
+          style={{
+            flexDirection: 'row',
+            gap: 2,
+            padding: 5,
+            backgroundColor: c.surface,
+            borderRadius: radius,
+            borderWidth: Math.max(borderWidth, 1),
+            borderColor: c.line,
+            ...(hard
+              ? null
+              : {
+                  shadowColor: soft.color, shadowOpacity: soft.opacity, shadowRadius: soft.radius,
+                  shadowOffset: { width: 0, height: soft.y }, elevation: 4,
+                }),
+          }}
+        >
+          {state.routes.map((route, index) => {
+            const tab = TABS[route.name];
+            if (!tab) return null;
+            const focused = state.index === index;
+            const color = focused ? c.link : c.muted;
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                accessibilityLabel={tab.label}
+                onPress={() => {
+                  if (!focused) navigateToTab(route.key);
+                }}
+                style={{
+                  flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 50,
+                  borderRadius: radius - 6, backgroundColor: focused ? c.soft : 'transparent',
+                }}
+              >
+                <Icon name={tab.icon} size={22} color={color} />
+                <Txt variant={focused ? 'heavy' : 'bold'} size={11} color={focused ? c.ink : c.muted}>{tab.label}</Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
     </View>
   );
 }

@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NookProvider, useNook } from '../data/NookProvider';
 import { FONT_MAP, ThemeProvider, useTheme } from '../theme/ThemeProvider';
@@ -39,6 +39,12 @@ function Loading() {
 function Gate() {
   const { status, error, refresh } = useNook();
   const { theme } = useTheme();
+  // On the web, colour the page itself too: it shows around the phone's home bar.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    document.documentElement.style.backgroundColor = theme.colors.bg;
+    document.body.style.backgroundColor = theme.colors.bg;
+  }, [theme.colors.bg]);
   const bar = <StatusBar style={theme.dark ? 'light' : 'dark'} />;
 
   if (status === 'loading') return <Loading />;
