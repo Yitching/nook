@@ -8,6 +8,7 @@ import { NookProvider, useNook } from '../data/NookProvider';
 import { FONT_MAP, ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { Button, Message, Screen } from '../ui/kit';
 import { HomeSetup } from '../screens/HomeSetup';
+import { CrashGuard } from '../ui/CrashGuard';
 import { ToastProvider } from '../ui/Toast';
 import { SignIn } from '../screens/SignIn';
 import { fixKeyboard } from '../lib/keyboard';
@@ -20,13 +21,15 @@ export default function RootLayout() {
   }, []);
   const [fontsLoaded, fontError] = useFonts(FONT_MAP);
   return (
-    <SafeAreaProvider>
-      <NookProvider>
-        <ThemeProvider>
-          {fontsLoaded || fontError ? <ToastProvider><Gate /></ToastProvider> : <Loading />}
-        </ThemeProvider>
-      </NookProvider>
-    </SafeAreaProvider>
+    <CrashGuard>
+      <SafeAreaProvider>
+        <NookProvider>
+          <ThemeProvider>
+            {fontsLoaded || fontError ? <ToastProvider><Gate /></ToastProvider> : <Loading />}
+          </ThemeProvider>
+        </NookProvider>
+      </SafeAreaProvider>
+    </CrashGuard>
   );
 }
 

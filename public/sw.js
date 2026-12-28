@@ -1,7 +1,7 @@
 // nook's service worker: makes the web app installable, lets it open without
 // a connection, and shows reminder notifications.
 
-const CACHE = 'nook-v2';
+const CACHE = 'nook-v3';
 const SHELL = '/index.html';
 
 self.addEventListener('install', (event) => {
@@ -46,7 +46,8 @@ self.addEventListener('fetch', (event) => {
         (cached) =>
           cached ||
           fetch(request).then((response) => {
-            if (response.ok) {
+            // A page in place of a file means the file is gone. Don't keep that.
+            if (response.ok && !(response.headers.get('Content-Type') || '').includes('text/html')) {
               const copy = response.clone();
               caches.open(CACHE).then((cache) => cache.put(request, copy));
             }
