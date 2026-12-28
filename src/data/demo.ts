@@ -420,7 +420,7 @@ export class DemoBackend implements Backend {
     const s = await this.load();
     this.requireMember(s, homeId);
     const since = monthStart(addDays(monthStart(today()), -1));
-    const thisMonth = monthStart(today());
+    return {
       members: s.memberships
         .filter((m) => m.homeId === homeId && !m.leftAt)
         .map((m) => ({
