@@ -1,0 +1,13 @@
+/** Reads what's typed into the shopping list: "Rice, Onions 3" is two things, and three onions. */
+export function readList(text: string, quantity = ''): { name: string; quantity: string | null }[] {
+  const parts = text.split(/[,\n]/).map((p) => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  const seen = new Set<string>();
+  return parts
+    .map((part) => {
+      // Only a plain number at the end is a quantity, so "Coke 1.5L" stays whole.
+      const m = part.match(/^(.*\S) x ?(\d{1,3})$/i) ?? part.match(/^(.*[^\d\s.]) (\d{1,2})$/);
+      if (parts.length === 1 && quantity.trim()) return { name: part.slice(0, 80), quantity: quantity.trim().slice(0, 30) };
+      return m ? { name: m[1].slice(0, 80), quantity: m[2] } : { name: part.slice(0, 80), quantity: null };
+    })
+    .filter(({ name }) => !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
+}

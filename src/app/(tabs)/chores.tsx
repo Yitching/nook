@@ -1,4 +1,4 @@
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { homeProgress, todaysChores } from '../../data/derive';
@@ -8,12 +8,14 @@ import { daysBetween, formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Crown, Icon } from '../../ui/art';
 import { ChoreLine } from '../../ui/ChoreLine';
-import { Card, Chip, Divider, Message, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { AddBar, Card, Chip, Divider, Message, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { Avatar } from '../../ui/parts';
 import { UpkeepLine } from '../../ui/UpkeepLine';
+import { useToggleChore } from '../../ui/useToggleChore';
 
 export default function ChoresScreen() {
-  const { snapshot, me, act } = useNook();
+  const { snapshot, me } = useNook();
+  const toggleChore = useToggleChore();
   const { theme, fun } = useTheme();
   const c = theme.colors;
   const todayDate = today();
@@ -63,7 +65,7 @@ export default function ChoresScreen() {
                     row={d}
                     open={{ label: `Edit ${d.chore.title}`, icon: 'pencil', onPress: () => edit(d.chore.id) }}
                     who={`${name(d.chore.assigneeId)} · ${repeatLabel(d.chore.repeatEveryDays).toLowerCase()}`}
-                    onToggle={() => act((b) => (d.done ? (d.myCompletionId ? b.uncompleteChore(d.chore.homeId, d.myCompletionId) : Promise.resolve()) : b.completeChore(d.chore.homeId, d.chore.id)))}
+                    onToggle={() => toggleChore(d)}
                   />
                 </View>
               ))
@@ -84,7 +86,7 @@ export default function ChoresScreen() {
                     <Row>
                       <View style={{ flex: 1 }}>
                         <Txt variant="heavy" size={15}>{ch.title}</Txt>
-                        <Txt size={12} color={c.muted}>{name(ch.assigneeId)} · {formatShortDay(ch.nextDue!)}</Txt>
+                        <Txt size={13} color={c.muted}>{name(ch.assigneeId)} · {formatShortDay(ch.nextDue!)}</Txt>
                       </View>
                       <Txt variant="bold" size={13} color={c.muted}>{inDays === 1 ? 'tomorrow' : `in ${inDays} days`}</Txt>
                       <Icon name="pencil" size={16} color={c.muted} />
@@ -104,9 +106,7 @@ export default function ChoresScreen() {
         <View style={{ gap: 8 }}>
           <SectionTitle
             right={
-              <Link href="/add-upkeep" accessibilityLabel="Add upkeep or a warranty" style={{ paddingVertical: 4 }}>
-                <Txt variant="heavy" size={14} color={c.link}>Add</Txt>
-              </Link>
+              <TextAction label="+ Add" name="Add upkeep or a warranty" onPress={() => router.push('/add-upkeep')} />
             }
           >
             Upkeep & warranties
@@ -130,19 +130,7 @@ export default function ChoresScreen() {
         </View>
       </Screen>
 
-      <Link href="/add-chore" asChild>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add a chore"
-          style={{
-            position: 'absolute', right: 20, bottom: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: c.primary,
-            alignItems: 'center', justifyContent: 'center', borderWidth: theme.shape.borderWidth >= 2 ? theme.shape.borderWidth : 0, borderColor: c.line,
-            shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6,
-          }}
-        >
-          <Icon name="plus" size={26} color={c.onPrimary} strokeWidth={2.6} />
-        </Pressable>
-      </Link>
+      <AddBar label="Add a chore" onPress={() => router.push('/add-chore')} />
     </View>
   );
 }

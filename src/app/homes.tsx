@@ -38,7 +38,7 @@ export default function HomesSheet() {
                 <Pressable
                   key={h.id}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: current }}
+                  aria-current={current ? 'true' : undefined}
                   accessibilityLabel={`${h.name}, ${h.memberNames.join(', ')}${current ? ', current home' : ''}`}
                   onPress={async () => {
                     if (!current) await setActiveHome(h.id);

@@ -1,14 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
+import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
-import { addMonths, formatDay, parseUserDate, today } from '../lib/dates';
+import { addMonths, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { formatMoney, parseMoney } from '../lib/money';
 import { UPKEEP_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
 import { DateField } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
 import { Button, Field, Message, Screen, Txt } from '../ui/kit';
+import { useDiscardGuard } from '../ui/useDiscardGuard';
+import { useToast } from '../ui/Toast';
 import { PersonPicker } from '../ui/PersonPicker';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
@@ -45,12 +48,19 @@ export default function AddBillScreen() {
   // Only a paid one-off has no date, so only that may stay empty.
   const dateMissing = !date && !(editing && editing.nextDue === null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const toast = useToast();
+  const now = JSON.stringify([title, amount, payer, repeat, dateText]);
+  const [start] = useState(now);
+  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const missing = !title.trim() ? 'Type what the bill is for first.' : amountBad ? 'Check the amount first.' : dateBad ? 'Check the date first.' : dateMissing ? 'Add when it’s next due first.' : repeat === undefined ? 'Choose how often first.' : null;
 
-  const run = async (change: Parameters<typeof act>[0]) => {
+  const run = async <T,>(change: (b: Backend) => Promise<T>, said: string, undo?: (b: Backend, result: T) => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await act(change);
+      const result = await act(change);
+      toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -58,11 +68,19 @@ export default function AddBillScreen() {
     }
   };
   const save = async () => {
+    if (missing) {
+      setError(missing);
+      if (!title.trim()) nameField.current?.focus();
+      return;
+    }
     if (repeat === undefined) return;
     // A paid one-off that now repeats comes round again after one interval.
     const nextDue = date ?? (repeat ? addMonths(today(), repeat) : null);
     const details = { title, amountCents, payerId: payer, repeatEveryMonths: repeat, nextDue };
-    return run((b) => (editing ? b.updateBill(editing.homeId, editing.id, details) : b.addBill(activeHome!.id, details)));
+    return run(
+      (b) => (editing ? b.updateBill(editing.homeId, editing.id, details) : b.addBill(activeHome!.id, details)),
+      `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, due ${formatShortDay(nextDue)}` : ''}.`,
+    );
   };
 
   if (id && !editing) {
@@ -75,25 +93,25 @@ export default function AddBillScreen() {
 
   return (
     <Screen padBottom={40}>
-      <FormHeader title={editing ? 'Edit bill' : 'Add bill'} onClose={close} />
-      <Field label="What is it for?" value={title} onChangeText={setTitle} placeholder="Internet" maxLength={80} autoFocus={!editing} />
+      <FormHeader title={editing ? 'Edit bill' : 'Add bill'} onClose={requestClose} />
+      <Field ref={nameField} label="What is it for?" value={title} onChangeText={setTitle} placeholder="Internet" maxLength={80} autoFocus={!editing} />
       <View style={{ gap: 6 }}>
-        <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} />
-        {amountBad ? <Txt variant="bold" size={13} color={c.danger}>Try an amount like 49.90.</Txt> : null}
+        <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} error={amountBad ? 'Try an amount like 49.90.' : null} />
       </View>
       <DateField label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
       <RepeatPicker presets={REPEATS} units={UPKEEP_REPEAT.units} max={UPKEEP_REPEAT.max} value={repeat} onChange={setRepeat} />
       <PersonPicker label="Who pays it" value={payer} onChange={setPayer} anyone />
       <Txt size={13} color={c.muted}>{payer ? 'They get the reminders, from 3 days before.' : 'Everyone gets the reminders, from 3 days before.'}</Txt>
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-      <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy} disabled={!title.trim() || amountBad || dateBad || dateMissing || repeat === undefined} onPress={save} />
+      {discardSheet}
+      <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy} onPress={save} />
       {editing ? (
         <Button
           kind="danger"
           label={confirmDelete ? 'Tap again to delete for everyone' : 'Delete bill'}
           onPress={() => {
             if (busy) return;
-            if (confirmDelete) run((b) => b.deleteBill(editing.homeId, editing.id));
+            if (confirmDelete) run((b) => b.deleteBill(editing.homeId, editing.id), `${editing.title} deleted.`, (b) => b.addBill(editing.homeId, editing));
             else setConfirmDelete(true);
           }}
         />

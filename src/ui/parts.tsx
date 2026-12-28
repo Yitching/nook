@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { StockRow } from '../data/derive';
-import { formatDay } from '../lib/dates';
+import { formatDay, today } from '../lib/dates';
 import { useNook } from '../data/NookProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { FoodFace, foodColor, Icon, Mascot, StreakFlame } from './art';
@@ -26,6 +26,21 @@ export function HomeSwitcherPill() {
           </View>
         )}
         <Txt variant="heavy" size={15} numberOfLines={1} style={{ maxWidth: 180 }}>{activeHome?.name ?? 'Home'}</Txt>
+        <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
+      </Pressable>
+    </Link>
+  );
+}
+
+/** Under a tab's title: which home this is, and a way to switch. */
+export function HomeLine({ detail }: { detail: string }) {
+  const { activeHome } = useNook();
+  const { theme } = useTheme();
+  const c = theme.colors;
+  return (
+    <Link href="/homes" asChild>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${activeHome?.name}, ${detail}. Switch home`} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
+        <Txt variant="heavy" size={15} color={c.muted} style={{ flexShrink: 1 }}>{`${activeHome?.name} · ${detail}`}</Txt>
         <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
       </Pressable>
     </Link>
@@ -82,7 +97,7 @@ export function describeItem(row: StockRow): string {
   const parts: string[] = [];
   if (row.location) parts.push(row.location.name);
   const i = row.item;
-  if (i.openedOn) parts.push(`opened ${formatDay(i.openedOn).replace(/ \d{4}$/, '')}`);
+  if (i.openedOn) parts.push(`opened ${i.openedOn.slice(0, 4) === today().slice(0, 4) ? formatDay(i.openedOn).replace(/ \d{4}$/, '') : formatDay(i.openedOn)}`);
   else if (i.daysGoodAfterOpening && !i.expiryDate) parts.push('not opened');
   return parts.join(' · ') || 'No location';
 }
@@ -101,10 +116,10 @@ export function ItemRow({ row, onPress }: { row: StockRow; onPress?: () => void 
         {fun ? <FoodFace urgency={row.urgency} color={foodColor(row.item.name)} /> : null}
         <View style={{ flex: 1, gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Txt variant="heavy" size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{row.item.name}</Txt>
+            <Txt variant="heavy" size={16} style={{ flexShrink: 1 }}>{row.item.name}</Txt>
             {priv ? <Icon name="lock" size={14} color={theme.colors.muted} /> : null}
           </View>
-          <Txt variant="bold" size={13} color={theme.colors.muted} numberOfLines={1}>{describeItem(row)}</Txt>
+          <Txt variant="bold" size={14} color={theme.colors.muted}>{describeItem(row)}</Txt>
         </View>
         <Chip label={row.label} tone={urgencyTone(row)} />
       </Row>

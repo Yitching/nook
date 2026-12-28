@@ -68,7 +68,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               <Pressable
                 key={route.key}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
+                aria-selected={focused}
                 accessibilityLabel={tab.label}
                 onPress={() => {
                   if (!focused) navigateToTab(route.key);
@@ -79,7 +79,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                 }}
               >
                 <Icon name={tab.icon} size={22} color={color} />
-                <Txt variant={focused ? 'heavy' : 'bold'} size={11} color={focused ? c.ink : c.muted}>{tab.label}</Txt>
+                <Txt variant={focused ? 'heavy' : 'bold'} size={13} numberOfLines={1} color={focused ? c.ink : c.muted}>{tab.label}</Txt>
               </Pressable>
             );
           })}

@@ -17,10 +17,9 @@ export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: 
     <Row>
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: row.done, disabled: locked || busy }}
+        aria-checked={row.done}
         accessibilityLabel={`${row.chore.title}, ${who}${fun ? `, ${row.chore.points} points` : ''}`}
         disabled={locked || busy}
-        hitSlop={8}
         onPress={async () => {
           setBusy(true);
           try {
@@ -29,11 +28,11 @@ export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: 
             setBusy(false);
           }
         }}
-        style={{ minHeight: 44, justifyContent: 'center' }}
+        style={{ minHeight: 48, minWidth: 56, marginVertical: -4, marginLeft: -14, marginRight: -12, paddingLeft: 14, justifyContent: 'center' }}
       >
         <View
           style={{
-            width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: c.primary,
+            width: 30, height: 30, borderRadius: 9, borderWidth: 2, borderColor: c.primary,
             backgroundColor: row.done ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center',
             opacity: busy ? 0.5 : 1,
           }}
@@ -51,7 +50,7 @@ export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: 
           <Txt variant="heavy" size={15} color={row.done ? c.muted : c.ink} style={row.done ? { textDecorationLine: 'line-through' } : null}>
             {row.chore.title}
           </Txt>
-          <Txt size={12} color={c.muted}>{who}</Txt>
+          <Txt size={13} color={c.muted}>{who}</Txt>
         </View>
         {fun ? <Chip label={`+${row.chore.points}`} tone="ok" /> : null}
         <Icon name={open.icon} size={16} color={c.muted} />

@@ -1,12 +1,16 @@
-import { Link } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import type { Backend } from '../../data/backend';
 import { useNook } from '../../data/NookProvider';
 import type { ListItem } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
+import { readList } from '../../lib/shopping';
 import { Icon, Mascot } from '../../ui/art';
-import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { Button, Card, Divider, Field, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { HomeLine } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
+import { useDo, useToast } from '../../ui/Toast';
 
 /** Things finished this month that aren't on the list yet: quick to add back. */
 function suggestions(finished: string[], onList: ListItem[]): string[] {
@@ -29,7 +33,13 @@ export default function ListsScreen() {
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const change = useDo();
+  const toast = useToast();
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const { add: addNow } = useLocalSearchParams<{ add?: string }>();
+  useEffect(() => {
+    if (addNow) nameField.current?.focus();
+  }, [addNow]);
   const [editing, setEditing] = useState<{ id: string; name: string; quantity: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -50,22 +60,42 @@ export default function ListsScreen() {
   const ideas = suggestions(finishedNames, snapshot.listItems);
   const who = (id: string | null) => (id === me ? 'you' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'someone');
 
-  const run = async (change: Parameters<typeof act>[0]) => {
-    setError(null);
-    try {
-      await act(change);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
+  /** Adds what's typed: one thing, or several split by commas or new lines. */
+  const add = async (text = name, qty = quantity) => {
+    const wanted = readList(text, qty);
+    nameField.current?.focus();
+    if (!wanted.length) return;
+    setAdding(true);
+    const have = new Map(toBuy.map((l) => [l.name.trim().toLowerCase(), l]));
+    const fresh = wanted.filter((w) => !have.has(w.name.toLowerCase()));
+    const repeats = wanted.filter((w) => have.has(w.name.toLowerCase())).map((w) => w.name);
+    const already = repeats.length ? `${repeats.join(', ')} ${repeats.length === 1 ? 'is' : 'are'} already on the list.` : '';
+    const ok = fresh.length
+      ? await change(
+          async (b) => {
+            const ids: string[] = [];
+            for (const w of fresh) ids.push(await b.addListItem(homeId, w.name, w.quantity));
+            return ids;
+          },
+          `${fresh.length === 1 ? fresh[0].name : `${fresh.length} things`} added. ${already}`.trim(),
+          async (b, ids) => {
+            for (const id of ids) await b.deleteListItem(homeId, id);
+          },
+        )
+      : true;
+    if (!fresh.length) toast({ text: already });
+    if (ok && text === name) {
+      setName('');
+      setQuantity('');
     }
+    setAdding(false);
   };
 
-  const add = async (what = name, qty = quantity) => {
-    if (!what.trim()) return;
-    setAdding(true);
-    await run((b) => b.addListItem(homeId, what, qty || null));
-    setName('');
-    setQuantity('');
-    setAdding(false);
+  const putBack = async (b: Backend, lines: ListItem[]) => {
+    for (const l of lines) {
+      const id = await b.addListItem(homeId, l.name, l.quantity);
+      if (l.checked) await b.setListItemChecked(homeId, id, true);
+    }
   };
 
   const runEdit = async (change: Parameters<typeof act>[0]) => {
@@ -92,11 +122,10 @@ export default function ListsScreen() {
       <Row>
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: l.checked }}
+          aria-checked={l.checked}
           accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}`}
-          onPress={() => run((b) => b.setListItemChecked(homeId, l.id, !l.checked))}
-          hitSlop={8}
-          style={{ minHeight: 44, justifyContent: 'center' }}
+          onPress={() => change((b) => b.setListItemChecked(homeId, l.id, !l.checked))}
+          style={{ minHeight: 48, minWidth: 56, marginVertical: -4, marginLeft: -14, marginRight: -12, paddingLeft: 14, justifyContent: 'center' }}
         >
           <View
             style={{
@@ -118,16 +147,15 @@ export default function ListsScreen() {
               {l.name}
               {l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}
             </Txt>
-            <Txt size={12} color={c.muted}>{l.checked ? `Got by ${who(l.checkedBy)}` : `Added by ${who(l.addedBy)}`}</Txt>
+            <Txt size={13} color={c.muted}>{l.checked ? `Got by ${who(l.checkedBy)}` : `Added by ${who(l.addedBy)}`}</Txt>
           </View>
           <Icon name="pencil" size={16} color={c.muted} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Remove ${l.name}`}
-          hitSlop={8}
-          onPress={() => run((b) => b.deleteListItem(homeId, l.id))}
-          style={{ padding: 6 }}
+          onPress={() => change((b) => b.deleteListItem(homeId, l.id), `${l.name} removed.`, (b) => putBack(b, [l]))}
+          style={{ width: 48, height: 48, marginVertical: -4, marginRight: -12, alignItems: 'center', justifyContent: 'center' }}
         >
           <Icon name="close" size={16} color={c.muted} />
         </Pressable>
@@ -139,19 +167,19 @@ export default function ListsScreen() {
     <Screen>
       <View style={{ gap: 2 }}>
         <Txt variant="head" size={32} accessibilityRole="header">Shopping list</Txt>
-        <Link href="/homes">
-          <Txt variant="heavy" size={14} color={c.muted}>{activeHome.name} · {toBuy.length} to buy ▾</Txt>
-        </Link>
+        <HomeLine detail={`${toBuy.length} to buy`} />
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
           <Field
+            ref={nameField}
             value={name}
             onChangeText={setName}
+            blurOnSubmit={false}
             placeholder="Add milk, bread, dish soap…"
             accessibilityLabel="Add to the shopping list"
-            maxLength={80}
+            maxLength={300}
             returnKeyType="done"
             onSubmitEditing={() => add()}
           />
@@ -160,7 +188,7 @@ export default function ListsScreen() {
           <Field value={quantity} onChangeText={setQuantity} placeholder="Qty" accessibilityLabel="How many" maxLength={30} onSubmitEditing={() => add()} />
         </View>
       </View>
-      <Button label="Add to list" busy={adding} disabled={!name.trim()} onPress={() => add()} />
+      <Button label="Add to list" busy={adding} onPress={() => add()} />
 
       {ideas.length > 0 ? (
         <View style={{ gap: 8 }}>
@@ -173,8 +201,6 @@ export default function ListsScreen() {
         </View>
       ) : null}
 
-      {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-
       {toBuy.length > 0 ? (
         <View style={{ gap: 8 }}>
           <SectionTitle>To buy</SectionTitle>
@@ -185,7 +211,7 @@ export default function ListsScreen() {
           {fun ? <Mascot size={64} /> : <Icon name="cart" size={32} color={c.muted} />}
           <Txt variant="head" size={18} style={{ textAlign: 'center' }}>Nothing to buy</Txt>
           <Txt size={14} color={c.muted} style={{ textAlign: 'center' }}>
-            Add things here, or tick “add to the shopping list” when you use something up.
+            Add things here, or tap “Used it up, buy again” on something in Stock.
           </Txt>
         </Card>
       )}
@@ -194,9 +220,11 @@ export default function ListsScreen() {
         <View style={{ gap: 8 }}>
           <SectionTitle
             right={
-              <Pressable accessibilityRole="button" accessibilityLabel="Clear ticked items" onPress={() => run((b) => b.clearCheckedListItems(homeId))}>
-                <Txt variant="bold" size={14} color={c.link}>Clear</Txt>
-              </Pressable>
+              <TextAction
+                label="Clear"
+                name="Clear ticked items"
+                onPress={() => change((b) => b.clearCheckedListItems(homeId), `${inTrolley.length} ${inTrolley.length === 1 ? 'thing' : 'things'} cleared.`, (b) => putBack(b, inTrolley))}
+              />
             }
           >
             In the trolley

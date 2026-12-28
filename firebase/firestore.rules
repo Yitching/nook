@@ -270,6 +270,10 @@ service cloud.firestore {
             || (resource.data.status == 'active' && data().status in ['used', 'binned']
               && data().finishedBy == me() && data().finishedAt == request.time
               && data().finishedMonth is string && data().finishedMonth.matches('^[0-9]{4}-[0-9]{2}$'))
+            // Put back, as it was.
+            || (resource.data.status in ['used', 'binned'] && data().status == 'active'
+              && changed().hasOnly(['status', 'finishedAt', 'finishedMonth', 'finishedBy'])
+              && data().finishedAt == null && data().finishedMonth == null && data().finishedBy == null)
           );
 
         allow delete: if isMember(h) && canSeeItem(resource.data);

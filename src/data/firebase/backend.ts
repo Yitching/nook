@@ -582,7 +582,7 @@ export class FirebaseBackend implements Backend {
     return this.wrap(async () => {
       const clean = name.trim().slice(0, 80);
       if (!clean) throw new FriendlyError('Type what you need.');
-      await addDoc(collection(this.db, 'homes', homeId, 'listItems'), {
+      const line = await addDoc(collection(this.db, 'homes', homeId, 'listItems'), {
         name: clean,
         quantity: quantity?.trim().slice(0, 30) || null,
         checked: false,
@@ -591,6 +591,7 @@ export class FirebaseBackend implements Backend {
         checkedBy: null,
         checkedAt: null,
       });
+      return line.id;
     });
   }
 
@@ -681,6 +682,15 @@ export class FirebaseBackend implements Backend {
     return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'upkeep', upkeepId)));
   }
 
+  restoreUpkeep(homeId: string, upkeep: Upkeep) {
+    return this.wrap(async () => {
+      const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeep.id);
+      const { title, kind, repeatEveryMonths, nextDue, lastDone, notes } = upkeep;
+      if ((await getDoc(ref)).exists()) await updateDoc(ref, { nextDue, lastDone });
+      else await setDoc(ref, { title, kind, repeatEveryMonths, nextDue, lastDone, notes, createdAt: serverTimestamp() });
+    });
+  }
+
   // ---- bills and expenses ----------------------------------------------------------
 
   private billDetails(input: NewBill) {
@@ -741,6 +751,7 @@ export class FirebaseBackend implements Backend {
         tx.update(billRef, { nextDue: nextBillDue(b.nextDue, b.repeatEveryMonths ?? null, b.dueDay) });
       });
       this.connections?.expensesChanged(homeId);
+      return paidRef.id;
     });
   }
 
@@ -845,6 +856,30 @@ export class FirebaseBackend implements Backend {
     return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'items', itemId)));
   }
 
+  restoreItem(homeId: string, item: Item) {
+    return this.wrap(async () => {
+      const me = this.me();
+      const ref = doc(this.db, 'homes', homeId, 'items', item.id);
+      const back = { status: 'active', finishedAt: null, finishedMonth: null, finishedBy: null };
+      if ((await this.itemExists(ref))) return updateDoc(ref, back);
+      const { name, locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId } = item;
+      await setDoc(ref, {
+        name, locationId, expiryDate, openedOn, daysGoodAfterOpening, visibility, ownerId, ...back,
+        createdBy: me, createdAt: serverTimestamp(),
+      });
+    });
+  }
+
+  /** The rules refuse to read an item that isn't there, which means the same as "no". */
+  private async itemExists(ref: DocumentReference): Promise<boolean> {
+    try {
+      return (await getDoc(ref)).exists();
+    } catch (e) {
+      if (e instanceof FirebaseError && e.code === 'permission-denied') return false;
+      throw e;
+    }
+  }
+
   addChore(homeId: string, input: NewChore) {
     return this.wrap(async () => {
       await addDoc(collection(this.db, 'homes', homeId, 'chores'), {
@@ -852,7 +887,7 @@ export class FirebaseBackend implements Backend {
         assigneeId: input.assigneeId,
         points: input.points,
         repeatEveryDays: input.repeatEveryDays,
-        nextDue: today(),
+        nextDue: input.nextDue ?? today(),
         createdAt: serverTimestamp(),
       });
     });
@@ -898,6 +933,7 @@ export class FirebaseBackend implements Backend {
         });
         tx.update(choreRef, { nextDue: c.repeatEveryDays ? addDays(today(), c.repeatEveryDays) : null });
       });
+      return doneRef.id;
     });
   }
 

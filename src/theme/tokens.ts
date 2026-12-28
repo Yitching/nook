@@ -14,6 +14,8 @@ export type Theme = {
     ink: string;
     muted: string;
     line: string;
+    /** Borders of things you type in or tap: 3:1 against `bg` and `surface`. */
+    control: string;
     divider: string;
     primary: string;
     /** Text and icons drawn on top of `primary`. */
@@ -56,7 +58,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: false,
     funByDefault: false,
     colors: {
-      bg: '#F6F5F0', surface: '#FFFFFF', ink: '#1C2B24', muted: '#5B6660', line: '#E4E2DA',
+      bg: '#F6F5F0', surface: '#FFFFFF', ink: '#1C2B24', muted: '#5B6660', line: '#E4E2DA', control: '#828B86',
       divider: '#EFEDE6', primary: '#2F6B4F', onPrimary: '#FFFFFF', link: '#2F6B4F', soft: '#E3EEE7',
       track: '#E9E7E0', hotBg: '#F9E1DC', hotInk: '#A3321F', warmBg: '#FBEFD9', warmInk: '#8A5A10',
       okBg: '#E3EEE7', okInk: '#2F6B4F', danger: '#A3321F', iconTile: '#2F6B4F',
@@ -75,7 +77,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: false,
     funByDefault: true,
     colors: {
-      bg: '#FFF4D2', surface: '#FFFFFF', ink: '#1E1A16', muted: '#554B40', line: '#1E1A16',
+      bg: '#FFF4D2', surface: '#FFFFFF', ink: '#1E1A16', muted: '#554B40', line: '#1E1A16', control: '#1E1A16',
       divider: 'rgba(30,26,22,0.14)', primary: '#FF6B2C', onPrimary: '#1E1A16', link: '#B43A08',
       soft: '#FFD86B', track: '#FFE7A3', hotBg: '#FF9C92', hotInk: '#1E1A16', warmBg: '#FFD25E',
       warmInk: '#1E1A16', okBg: '#AEE8BD', okInk: '#1E1A16', danger: '#B42318', iconTile: '#FF6B2C',
@@ -94,7 +96,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: false,
     funByDefault: true,
     colors: {
-      bg: '#E8F6FF', surface: '#FFFFFF', ink: '#12304A', muted: '#46627A', line: '#CBE6F7',
+      bg: '#E8F6FF', surface: '#FFFFFF', ink: '#12304A', muted: '#46627A', line: '#CBE6F7', control: '#768B9D',
       divider: '#E2F2FD', primary: '#1572C8', onPrimary: '#FFFFFF', link: '#1268B8', soft: '#D2ECFF',
       track: '#D9EEFC', hotBg: '#FFE0D8', hotInk: '#A8361B', warmBg: '#FFF0C2', warmInk: '#755200',
       okBg: '#D7F5E3', okInk: '#1B6640', danger: '#A8361B', iconTile: '#1572C8',
@@ -113,7 +115,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: false,
     funByDefault: true,
     colors: {
-      bg: '#FFF0F6', surface: '#FFFFFF', ink: '#3A1F3D', muted: '#76567A', line: '#F6D3E4',
+      bg: '#FFF0F6', surface: '#FFFFFF', ink: '#3A1F3D', muted: '#76567A', line: '#F6D3E4', control: '#977F9A',
       divider: '#F9E3EE', primary: '#D63677', onPrimary: '#FFFFFF', link: '#C42A69', soft: '#FFDCEA',
       track: '#FBE3EE', hotBg: '#FFD6D6', hotInk: '#A8213A', warmBg: '#FFE9C7', warmInk: '#844600',
       okBg: '#DDF5E6', okInk: '#1E6A3D', danger: '#A8213A', iconTile: '#FF8FB8',
@@ -132,7 +134,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: false,
     funByDefault: true,
     colors: {
-      bg: '#F3F6EA', surface: '#FFFFFF', ink: '#26331F', muted: '#56634B', line: '#DCE6C8',
+      bg: '#F3F6EA', surface: '#FFFFFF', ink: '#26331F', muted: '#56634B', line: '#DCE6C8', control: '#828C7A',
       divider: '#E8EFDA', primary: '#4E7D31', onPrimary: '#FFFFFF', link: '#46722B', soft: '#E2EDD0',
       track: '#E8EFDA', hotBg: '#FBDADA', hotInk: '#9E2B35', warmBg: '#FBEBC8', warmInk: '#7A4F06',
       okBg: '#F9DDE3', okInk: '#8C2E45', danger: '#9E2B35', iconTile: '#4E7D31',
@@ -154,7 +156,7 @@ export const THEMES: Record<ThemeKey, Theme> = {
     dark: true,
     funByDefault: true,
     colors: {
-      bg: '#1B1830', surface: '#2A2547', ink: '#F4F0FF', muted: '#BDB5DE', line: '#3B3560',
+      bg: '#1B1830', surface: '#2A2547', ink: '#F4F0FF', muted: '#BDB5DE', line: '#3B3560', control: '#797399',
       divider: '#3B3560', primary: '#9B7BFF', onPrimary: '#1B1830', link: '#C6B4FF', soft: '#342C5E',
       track: '#3B3560', hotBg: '#5A2240', hotInk: '#FFB3CF', warmBg: '#4A3719', warmInk: '#FFCF85',
       okBg: '#1C4741', okInk: '#86F2D8', danger: '#FFB3CF', iconTile: '#2A2547',

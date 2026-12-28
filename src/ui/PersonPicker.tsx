@@ -7,7 +7,7 @@ export function PersonPicker({ label, value, onChange, anyone = false }: { label
   const { snapshot, me } = useNook();
   return (
     <View style={{ gap: 8 }}>
-      <Txt variant="heavy" size={14}>{label}</Txt>
+      <Txt variant="heavy" size={15}>{label}</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {anyone ? <Pill compact label="Anyone" selected={value === null} onPress={() => onChange(null)} /> : null}
         {snapshot?.members.map((m) => (

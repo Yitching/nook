@@ -17,7 +17,7 @@ export function FormHeader({ title, onClose, back = false }: { title: string; on
       >
         <Icon name={back ? 'chevronLeft' : 'close'} size={18} strokeWidth={2.4} />
       </Pressable>
-      <Txt variant="head" size={24} accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>{title}</Txt>
+      <Txt variant="head" size={24} accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>{title}</Txt>
       <View style={{ width: 44 }} />
     </View>
   );

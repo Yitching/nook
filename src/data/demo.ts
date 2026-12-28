@@ -455,11 +455,13 @@ export class DemoBackend implements Backend {
   }
 
   async addListItem(homeId: string, name: string, quantity: string | null) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
       const clean = name.trim().slice(0, 80);
       if (!clean) throw new FriendlyError('Type what you need.');
-      s.listItems.push({ id: newId('l'), homeId, name: clean, quantity: quantity?.trim() || null, checked: false, addedBy: ME, checkedBy: null });
+      const id = newId('l');
+      s.listItems.push({ id, homeId, name: clean, quantity: quantity?.trim() || null, checked: false, addedBy: ME, checkedBy: null });
+      return id;
     });
   }
 
@@ -549,6 +551,15 @@ export class DemoBackend implements Backend {
     });
   }
 
+  async restoreUpkeep(homeId: string, upkeep: Upkeep) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const job = s.upkeep.find((u) => u.id === upkeep.id && u.homeId === homeId);
+      if (job) Object.assign(job, { nextDue: upkeep.nextDue, lastDone: upkeep.lastDone });
+      else s.upkeep.push({ ...upkeep });
+    });
+  }
+
   private expenseDetails(input: NewExpense) {
     const title = input.title.trim().slice(0, 80);
     if (!title) throw new FriendlyError('Give it a name.');
@@ -588,11 +599,13 @@ export class DemoBackend implements Backend {
   }
 
   async payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       const bill = this.findBill(s, homeId, billId);
       if (!bill.nextDue) throw new FriendlyError('That bill is already paid.');
-      s.expenses.push({ id: newId('e'), homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
+      const id = newId('e');
+      s.expenses.push({ id, homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
       bill.nextDue = nextBillDue(bill.nextDue, bill.repeatEveryMonths, bill.dueDay);
+      return id;
     });
   }
 
@@ -683,10 +696,18 @@ export class DemoBackend implements Backend {
     });
   }
 
+  async restoreItem(homeId: string, item: Item) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.items = s.items.filter((i) => i.id !== item.id);
+      s.items.push({ ...item, status: 'active', finishedOn: null, finishedBy: null });
+    });
+  }
+
   async addChore(homeId: string, input: NewChore) {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
-      s.chores.push({ id: newId('c'), homeId, ...input, title: input.title.trim(), nextDue: today() });
+      s.chores.push({ id: newId('c'), homeId, ...input, title: input.title.trim(), nextDue: input.nextDue ?? today() });
     });
   }
 
@@ -713,12 +734,13 @@ export class DemoBackend implements Backend {
   }
 
   async completeChore(_homeId: string, choreId: string) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       const chore = s.chores.find((c) => c.id === choreId);
       if (!chore) throw new FriendlyError('That chore is gone.');
       this.requireMember(s, chore.homeId);
+      const id = newId('cc');
       s.completions.push({
-        id: newId('cc'),
+        id,
         homeId: chore.homeId,
         choreId,
         userId: ME,
@@ -727,6 +749,7 @@ export class DemoBackend implements Backend {
         previousDue: chore.nextDue,
       });
       chore.nextDue = chore.repeatEveryDays ? addDays(today(), chore.repeatEveryDays) : null;
+      return id;
     });
   }
 

@@ -8,6 +8,7 @@ import { NookProvider, useNook } from '../data/NookProvider';
 import { FONT_MAP, ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { Button, Message, Screen } from '../ui/kit';
 import { HomeSetup } from '../screens/HomeSetup';
+import { ToastProvider } from '../ui/Toast';
 import { SignIn } from '../screens/SignIn';
 import { registerServiceWorker } from '../lib/serviceWorker';
 
@@ -20,7 +21,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <NookProvider>
         <ThemeProvider>
-          {fontsLoaded || fontError ? <Gate /> : <Loading />}
+          {fontsLoaded || fontError ? <ToastProvider><Gate /></ToastProvider> : <Loading />}
         </ThemeProvider>
       </NookProvider>
     </SafeAreaProvider>

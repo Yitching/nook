@@ -1,15 +1,17 @@
 import type {
+  ChoreEdit,
   HomeSnapshot,
   HomeSummary,
-  ChoreEdit,
+  Item,
   ItemEdit,
-  NewChore,
-  NewItem,
   NewBill,
+  NewChore,
   NewExpense,
+  NewItem,
   NewUpkeep,
   Profile,
   ReminderSettings,
+  Upkeep,
 } from './types';
 
 /** How people sign in. Each backend offers one of these. */
@@ -93,13 +95,17 @@ export interface Backend {
   updateItem(homeId: string, itemId: string, item: ItemEdit): Promise<void>;
   finishItem(homeId: string, itemId: string, how: 'used' | 'binned'): Promise<void>;
   deleteItem(homeId: string, itemId: string): Promise<void>;
+  /** Puts back an item that was used up, binned or deleted, as it was. */
+  restoreItem(homeId: string, item: Item): Promise<void>;
   addChore(homeId: string, chore: NewChore): Promise<void>;
   updateChore(homeId: string, choreId: string, chore: ChoreEdit): Promise<void>;
   deleteChore(homeId: string, choreId: string): Promise<void>;
-  completeChore(homeId: string, choreId: string): Promise<void>;
+  /** Returns the completion's id, for uncompleteChore. */
+  completeChore(homeId: string, choreId: string): Promise<string>;
   uncompleteChore(homeId: string, completionId: string): Promise<void>;
 
-  addListItem(homeId: string, name: string, quantity: string | null): Promise<void>;
+  /** Returns the new line's id. */
+  addListItem(homeId: string, name: string, quantity: string | null): Promise<string>;
   updateListItem(homeId: string, listItemId: string, name: string, quantity: string | null): Promise<void>;
   setListItemChecked(homeId: string, listItemId: string, checked: boolean): Promise<void>;
   deleteListItem(homeId: string, listItemId: string): Promise<void>;
@@ -110,13 +116,15 @@ export interface Backend {
   /** Marks a task done today and moves it to its next date. */
   completeUpkeep(homeId: string, upkeepId: string): Promise<void>;
   deleteUpkeep(homeId: string, upkeepId: string): Promise<void>;
+  /** Puts a job or warranty back as it was, after it was marked done or removed. */
+  restoreUpkeep(homeId: string, upkeep: Upkeep): Promise<void>;
 
   addBill(homeId: string, bill: NewBill): Promise<void>;
   updateBill(homeId: string, billId: string, bill: NewBill): Promise<void>;
   /** Payments already recorded stay. */
   deleteBill(homeId: string, billId: string): Promise<void>;
-  /** Records the payment and moves the bill to its next date. */
-  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>): Promise<void>;
+  /** Records the payment and moves the bill to its next date. Returns the expense's id. */
+  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>): Promise<string>;
   addExpense(homeId: string, expense: NewExpense): Promise<void>;
   updateExpense(homeId: string, expenseId: string, expense: NewExpense): Promise<void>;
   /** Deleting a bill's latest payment makes the bill due again. */

@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useNook } from '../data/NookProvider';
 import type { Upkeep } from '../data/types';
 import { daysBetween, formatDay, today } from '../lib/dates';
-import { inMonthsLabel, repeatMonthsLabel, upkeepDueLabel } from '../lib/upkeep';
+import { inMonthsLabel, nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel } from '../lib/upkeep';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon } from './art';
 import { Button, Chip, Row, Txt, type Tone } from './kit';
 import { Sheet } from './Sheet';
+import { afterSheet } from './sheetHistory';
+import { useDo } from './Toast';
 
 function tone(u: Upkeep, days: number): Tone {
   if (u.kind === 'task' && days < 0) return 'hot';
@@ -20,7 +21,7 @@ function subtitle(u: Upkeep): string {
   if (u.kind === 'warranty') return u.nextDue ? `Warranty · ends ${formatDay(u.nextDue)}` : 'Warranty';
   const repeat = repeatMonthsLabel(u.repeatEveryMonths);
   if (!u.nextDue) return u.lastDone ? `${repeat} · done ${formatDay(u.lastDone)}` : repeat;
-  return `${repeat} · ${formatDay(u.nextDue)}`;
+  return `${repeat} · due ${formatDay(u.nextDue)}${u.lastDone ? ` · last done ${formatDay(u.lastDone)}` : ''}`;
 }
 
 /** One upkeep job or warranty. Tapping it opens a sheet to mark it done, edit it or remove it. */
@@ -41,8 +42,8 @@ export function UpkeepLine({ upkeep: u }: { upkeep: Upkeep }) {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Txt variant="heavy" size={15}>{u.title}</Txt>
-            <Txt size={12} color={c.muted}>{subtitle(u)}</Txt>
-            {label ? <View style={{ marginTop: 3 }}><Chip label={label} tone={days === null || ended ? 'none' : tone(u, days)} /></View> : null}
+            <Txt size={13} color={c.muted}>{subtitle(u)}</Txt>
+            {label ? <View style={{ marginTop: 3, alignItems: 'flex-start' }}><Chip label={label} tone={days === null || ended ? 'none' : tone(u, days)} /></View> : null}
           </View>
           <Icon name="chevronRight" size={18} color={c.muted} />
         </Row>
@@ -53,23 +54,23 @@ export function UpkeepLine({ upkeep: u }: { upkeep: Upkeep }) {
 }
 
 function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible: boolean; onClose(): void }) {
-  const { act } = useNook();
   const { theme } = useTheme();
   const c = theme.colors;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const run = async (change: Parameters<typeof act>[0]) => {
+  const change = useDo();
+
+  const run = async (what: 'done' | 'remove') => {
     setBusy(true);
-    setError(null);
-    try {
-      await act(change);
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
-    } finally {
-      setBusy(false);
-    }
+    const next = what === 'done' ? nextUpkeepDue(u.repeatEveryMonths, today()) : null;
+    // Close first: removing it takes this sheet away too.
+    onClose();
+    await change(
+      (b) => (what === 'done' ? b.completeUpkeep(u.homeId, u.id) : b.deleteUpkeep(u.homeId, u.id)),
+      what === 'remove' ? `${u.title} removed.` : `${u.title} done.${next ? ` Next due ${formatDay(next)}.` : ''}`,
+      (b) => b.restoreUpkeep(u.homeId, u),
+    );
+    setBusy(false);
   };
 
   return (
@@ -80,12 +81,11 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
         <Button
           label={u.repeatEveryMonths ? `Done today · next ${inMonthsLabel(u.repeatEveryMonths)}` : 'Done today'}
           busy={busy}
-          onPress={() => run((b) => b.completeUpkeep(u.homeId, u.id))}
+          onPress={() => run('done')}
         />
       ) : null}
-      <Button kind="quiet" label="Edit" onPress={() => { onClose(); router.push(`/add-upkeep?id=${encodeURIComponent(u.id)}`); }} />
-      <Button kind="danger" label={u.kind === 'warranty' ? 'Remove warranty' : 'Remove job'} onPress={() => run((b) => b.deleteUpkeep(u.homeId, u.id))} />
-      {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
+      <Button kind="quiet" label="Edit" onPress={() => { onClose(); afterSheet(() => router.push(`/add-upkeep?id=${encodeURIComponent(u.id)}`)); }} />
+      <Button kind="danger" label={u.kind === 'warranty' ? 'Remove warranty' : 'Remove job'} onPress={() => run('remove')} />
     </Sheet>
   );
 }

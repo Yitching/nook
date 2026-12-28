@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import type { UpkeepKind } from '../data/types';
-import { addMonths, formatDay, parseUserDate, today } from '../lib/dates';
+import { addMonths, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { UPKEEP_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
-import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { useDiscardGuard } from '../ui/useDiscardGuard';
+import { useToast } from '../ui/Toast';
+import { FormHeader } from '../ui/FormHeader';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
@@ -39,6 +41,12 @@ export default function AddUpkeepScreen() {
   // Only a finished one-off has no date, so only that may stay empty.
   const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const toast = useToast();
+  const now = JSON.stringify([title, kind, repeat, notes, dateText]);
+  const [start] = useState(now);
+  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const missing = !title.trim() ? 'Type a name first.' : dateBad ? 'Check the date first.' : kind === 'task' && repeat === undefined ? 'Choose how often first.' : null;
 
   const switchKind = (next: UpkeepKind) => {
     setKind(next);
@@ -49,6 +57,11 @@ export default function AddUpkeepScreen() {
   };
 
   const save = async () => {
+    if (missing) {
+      setError(missing);
+      if (!title.trim()) nameField.current?.focus();
+      return;
+    }
     const repeatEveryMonths = warranty ? null : repeat;
     if (repeatEveryMonths === undefined) return;
     setBusy(true);
@@ -58,6 +71,7 @@ export default function AddUpkeepScreen() {
       const nextDue = date ?? (repeatEveryMonths ? addMonths(today(), repeatEveryMonths) : null);
       const details = { title, kind, repeatEveryMonths, nextDue, notes: notes || null };
       await act((b) => (editing ? b.updateUpkeep(editing.homeId, editing.id, details) : b.addUpkeep(activeHome!.id, details)));
+      toast({ text: `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${warranty ? 'ends' : 'due'} ${formatShortDay(nextDue)} ${nextDue.slice(0, 4)}` : ''}.` });
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -75,18 +89,7 @@ export default function AddUpkeepScreen() {
 
   return (
     <Screen padBottom={40}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={close}
-          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Icon name="close" size={18} strokeWidth={2.4} />
-        </Pressable>
-        <Txt variant="head" size={24} accessibilityRole="header">{!editing ? 'Add upkeep' : warranty ? 'Edit warranty' : 'Edit job'}</Txt>
-        <View style={{ width: 44 }} />
-      </View>
+      <FormHeader title={!editing ? 'Add upkeep' : warranty ? 'Edit warranty' : 'Edit job'} onClose={requestClose} />
 
       {editing ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pill label="A job to repeat" selected={!warranty} onPress={() => switchKind('task')} />
@@ -94,6 +97,7 @@ export default function AddUpkeepScreen() {
       </View>}
 
       <Field
+        ref={nameField}
         label={warranty ? 'What’s under warranty?' : 'What needs doing?'}
         value={title}
         onChangeText={setTitle}
@@ -125,7 +129,8 @@ export default function AddUpkeepScreen() {
       />
 
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} disabled={!title.trim() || dateBad || (!warranty && repeat === undefined)} onPress={save} />
+      {discardSheet}
+      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} onPress={save} />
     </Screen>
   );
 }

@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { DemoBackend } from '../../data/demo';
@@ -11,6 +11,7 @@ import { Button, Card, Chip, Divider, Field, Row, Screen, SectionTitle, Toggle, 
 import { DeviceNotificationsRow } from '../../ui/DeviceNotificationsRow';
 import { Avatar } from '../../ui/parts';
 import { Sheet } from '../../ui/Sheet';
+import { useToast } from '../../ui/Toast';
 
 const REMINDERS: { key: keyof ReminderSettings; label: string; sub: string }[] = [
   { key: 'notifyExpiry', label: 'Expiring items', sub: 'A morning digest, 3 days ahead' },
@@ -23,6 +24,7 @@ export default function HomeSettingsScreen() {
   const { backend, snapshot, me, activeHome, act, refresh } = useNook();
   const { theme, fun } = useTheme();
   const c = theme.colors;
+  const toast = useToast();
   const [code, setCode] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
@@ -55,8 +57,8 @@ export default function HomeSettingsScreen() {
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ gap: 2, flex: 1 }}>
-          <Txt variant="head" size={30} accessibilityRole="header" numberOfLines={2}>{activeHome.name}</Txt>
-          <Link href="/homes"><Txt variant="heavy" size={14} color={c.link}>Switch home</Txt></Link>
+          <Txt variant="head" size={30} accessibilityRole="header">{activeHome.name}</Txt>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/homes')} style={{ minHeight: 44, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start' }}><Txt variant="heavy" size={15} color={c.link}>Switch home</Txt></Pressable>
         </View>
         {owner ? (
           <Pressable
@@ -109,7 +111,7 @@ export default function HomeSettingsScreen() {
                     onPress={() => Share.share({ message: `Join ${activeHome.name} on nook with this code: ${code}` })}
                   />
                 </View>
-                <Txt size={12} color={c.muted}>Works for 7 days. New people join as members.</Txt>
+                <Txt size={13} color={c.muted}>Works for 7 days. New people join as members.</Txt>
               </>
             ) : (
               <Button
@@ -119,6 +121,26 @@ export default function HomeSettingsScreen() {
               />
             )}
           </View>
+        </Card>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <SectionTitle>This home</SectionTitle>
+        <Card>
+          <Link href="/bills" asChild>
+            <Pressable accessibilityRole="button" accessibilityLabel="Bills and expenses">
+              <Row>
+                <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="receipt" size={18} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Txt variant="heavy" size={15}>{'Bills & expenses'}</Txt>
+                  <Txt size={13} color={c.muted}>What’s due, and who paid what</Txt>
+                </View>
+                <Icon name="chevronRight" size={18} color={c.muted} />
+              </Row>
+            </Pressable>
+          </Link>
         </Card>
       </View>
 
@@ -148,7 +170,7 @@ export default function HomeSettingsScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Txt variant="heavy" size={15}>Connected apps</Txt>
-                      <Txt size={12} color={c.muted}>Count what you pay here in your own budget</Txt>
+                      <Txt size={13} color={c.muted}>Count what you pay here in your own budget</Txt>
                     </View>
                     <Icon name="chevronRight" size={18} color={c.muted} />
                   </Row>
@@ -156,16 +178,22 @@ export default function HomeSettingsScreen() {
               </Link>
             </>
           ) : null}
+        </Card>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <SectionTitle>Remind me about</SectionTitle>
+        <Card>
           {backend.notifications ? <DeviceNotificationsRow notifications={backend.notifications} /> : null}
-          {REMINDERS.filter((r) => r.key !== 'notifyBills' || snapshot.billsReady).map((r) => (
+          {REMINDERS.filter((r) => r.key !== 'notifyBills' || snapshot.billsReady).map((r, i) => (
             <View key={r.key}>
-              <Divider />
+              {i > 0 || backend.notifications ? <Divider /> : null}
               <Row>
                 <View style={{ flex: 1 }}>
                   <Txt variant="heavy" size={15}>{r.label}</Txt>
-                  <Txt size={12} color={c.muted}>{r.sub}</Txt>
+                  <Txt size={13} color={c.muted}>{r.sub}</Txt>
                 </View>
-                <Toggle label={r.label} value={!!mine?.[r.key]} onChange={(v) => setReminder(r.key, v)} />
+                <Toggle label={`Remind me about ${r.label.toLowerCase()}`} value={!!mine?.[r.key]} onChange={(v) => setReminder(r.key, v)} />
               </Row>
             </View>
           ))}
@@ -188,7 +216,7 @@ export default function HomeSettingsScreen() {
           label="Save"
           busy={busy}
           disabled={!newName.trim()}
-          onPress={() => run(async () => { await act((b) => b.renameHome(activeHome.id, newName)); setRenaming(false); })}
+          onPress={() => run(async () => { await act((b) => b.renameHome(activeHome.id, newName)); setRenaming(false); toast({ text: `Renamed to ${newName.trim()}.` }); })}
         />
       </Sheet>
 
@@ -197,12 +225,13 @@ export default function HomeSettingsScreen() {
           You’ll stop seeing its stock, chores and reminders. Your private items stay hidden from everyone else. You can come back with a new invite code.
         </Txt>
         {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
+        <Button label={`Stay in ${activeHome.name}`} onPress={() => setConfirmLeave(false)} />
         <Button
+          kind="danger"
           label="Leave home"
           busy={busy}
-          onPress={() => run(async () => { await act((b) => b.leaveHome(activeHome.id)); setConfirmLeave(false); })}
+          onPress={() => run(async () => { await act((b) => b.leaveHome(activeHome.id)); setConfirmLeave(false); toast({ text: `You’ve left ${activeHome.name}.` }); })}
         />
-        <Button kind="quiet" label="Stay" onPress={() => setConfirmLeave(false)} />
       </Sheet>
     </Screen>
   );

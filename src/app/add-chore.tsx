@@ -1,12 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
+import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
-import { addDays, formatDay, parseUserDate, today } from '../lib/dates';
+import { addDays, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { CHORE_REPEAT } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
-import { Icon } from '../ui/art';
 import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
+import { useDiscardGuard } from '../ui/useDiscardGuard';
+import { useToast } from '../ui/Toast';
+import { FormHeader } from '../ui/FormHeader';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
@@ -34,21 +37,28 @@ export default function AddChoreScreen() {
   );
   const [repeat, setRepeat] = useState<number | null | undefined>(editing ? editing.repeatEveryDays : 7);
   const [points, setPoints] = useState(editing?.points ?? 10);
-  const [dateText, setDateText] = useState(editing?.nextDue ? formatDay(editing.nextDue) : '');
+  const [dateText, setDateText] = useState(editing ? (editing.nextDue ? formatDay(editing.nextDue) : '') : formatDay(today()));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const date = parseUserDate(dateText);
   // Only a finished one-off has no date, so only that may stay empty.
-  const dateBad = !!editing && !date && (dateText.trim() !== '' || editing.nextDue !== null);
+  const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
+  const nameField = useRef<ComponentRef<typeof TextInput>>(null);
+  const toast = useToast();
+  const now = JSON.stringify([title, assignee, repeat, points, dateText]);
+  const [start] = useState(now);
+  const { requestClose, discardSheet } = useDiscardGuard(now !== start, close);
+  const missing = !title.trim() ? 'Type what needs doing first.' : dateBad ? 'Check the date first.' : repeat === undefined ? 'Choose how often first.' : null;
 
-  const run = async (change: Parameters<typeof act>[0]) => {
+  const run = async <T,>(change: (b: Backend) => Promise<T>, said: string, undo?: (b: Backend, result: T) => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await act(change);
+      const result = await act(change);
+      toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
       close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -56,11 +66,19 @@ export default function AddChoreScreen() {
     }
   };
   const save = async () => {
+    if (missing) {
+      setError(missing);
+      if (!title.trim()) nameField.current?.focus();
+      return;
+    }
     if (repeat === undefined) return;
     const details = { title, assigneeId: assignee, points, repeatEveryDays: repeat };
     // A finished one-off that now repeats comes round again after one interval.
     const nextDue = date ?? (repeat ? addDays(today(), repeat) : null);
-    return run((b) => (editing ? b.updateChore(editing.homeId, editing.id, { ...details, nextDue }) : b.addChore(activeHome!.id, details)));
+    return run(
+      (b) => (editing ? b.updateChore(editing.homeId, editing.id, { ...details, nextDue }) : b.addChore(activeHome!.id, { ...details, nextDue })),
+      `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${editing ? 'next' : 'first'} due ${formatShortDay(nextDue)}` : ''}.`,
+    );
   };
 
   if (id && !editing) {
@@ -73,23 +91,12 @@ export default function AddChoreScreen() {
 
   return (
     <Screen padBottom={40}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={close}
-          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Icon name="close" size={18} strokeWidth={2.4} />
-        </Pressable>
-        <Txt variant="head" size={24} accessibilityRole="header">{editing ? 'Edit chore' : 'Add chore'}</Txt>
-        <View style={{ width: 44 }} />
-      </View>
+      <FormHeader title={editing ? 'Edit chore' : 'Add chore'} onClose={requestClose} />
 
-      <Field label="What needs doing?" value={title} onChangeText={setTitle} placeholder="Take out the recycling" maxLength={80} autoFocus={!editing} />
+      <Field ref={nameField} label="What needs doing?" value={title} onChangeText={setTitle} placeholder="Take out the recycling" maxLength={80} autoFocus={!editing} />
 
       <View style={{ gap: 8 }}>
-        <Txt variant="heavy" size={14}>Who does it</Txt>
+        <Txt variant="heavy" size={15}>Who does it</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill compact label="Anyone" selected={assignee === null} onPress={() => setAssignee(null)} />
           {snapshot?.members.map((m) => (
@@ -100,31 +107,30 @@ export default function AddChoreScreen() {
 
       <RepeatPicker presets={REPEATS} units={CHORE_REPEAT.units} max={CHORE_REPEAT.max} value={repeat} onChange={setRepeat} />
 
-      {editing ? (
-        <DateField label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
-      ) : null}
+      <DateField label={editing ? 'Next due' : 'First due'} value={dateText} onChangeText={setDateText} bad={dateBad} />
 
-      <View style={{ gap: 8 }}>
-        <Txt variant="heavy" size={14}>Points</Txt>
+      {fun ? <View style={{ gap: 8 }}>
+        <Txt variant="heavy" size={15}>Points</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {POINTS.map((p) => (
             <Pill key={p} compact label={`${p}`} selected={points === p} onPress={() => setPoints(p)} />
           ))}
         </View>
         <Txt size={13} color={c.muted}>
-          {fun ? 'Bigger jobs, bigger points. They count towards the chore chart.' : 'Points count towards the chore chart for anyone who has fun extras on.'}
+          Bigger jobs, bigger points. They count towards the chore chart.
         </Txt>
-      </View>
+      </View> : null}
 
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
-      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} disabled={!title.trim() || dateBad || repeat === undefined} onPress={save} />
+      {discardSheet}
+      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} onPress={save} />
       {editing ? (
         <Button
           kind="danger"
           label={confirmDelete ? 'Tap again to delete for everyone' : 'Delete chore'}
           onPress={() => {
             if (busy) return;
-            if (confirmDelete) run((b) => b.deleteChore(editing.homeId, editing.id));
+            if (confirmDelete) run((b) => b.deleteChore(editing.homeId, editing.id), `${editing.title} deleted.`, (b) => b.addChore(editing.homeId, editing));
             else setConfirmDelete(true);
           }}
         />

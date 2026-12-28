@@ -20,8 +20,8 @@ type NookContextValue = {
   setActiveHome(id: string): Promise<void>;
   /** Reloads everything after a change elsewhere. */
   refresh(): Promise<void>;
-  /** Runs a change against the backend, then reloads. */
-  act(change: (backend: Backend) => Promise<unknown>): Promise<void>;
+  /** Runs a change against the backend, then reloads. Gives back what the change returned. */
+  act<T>(change: (backend: Backend) => Promise<T>): Promise<T>;
   /** Changes the profile immediately on screen, then saves it. */
   updateProfile(patch: Partial<Omit<Profile, 'id'>>): Promise<void>;
 };
@@ -117,9 +117,10 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
   const refresh = useCallback(() => load(activeId), [load, activeId]);
 
   const act = useCallback(
-    async (change: (b: Backend) => Promise<unknown>) => {
-      await change(backend);
+    async <T,>(change: (b: Backend) => Promise<T>): Promise<T> => {
+      const result = await change(backend);
       await load(activeId);
+      return result;
     },
     [backend, load, activeId],
   );

@@ -50,15 +50,15 @@ export function bucket(days: number | null): Bucket {
   return 'later';
 }
 
-/** Short label for a chip: "Today", "1 day", "2 wks", "Oct 2027", "3 days ago". */
+/** Short label for a chip: "Today", "Tomorrow", "2 weeks", "Oct 2027", "3 days ago". */
 export function daysLabel(days: number | null, useBy: DateOnly | null): string {
   if (days === null || useBy === null) return 'No date';
-  if (days < 0) return days === -1 ? '1 day ago' : `${-days} days ago`;
+  if (days < 0) return days === -1 ? 'Yesterday' : `${-days} days ago`;
   if (days === 0) return 'Today';
-  if (days === 1) return '1 day';
+  if (days === 1) return 'Tomorrow';
   if (days < 14) return `${days} days`;
-  if (days < 60) return `${Math.round(days / 7)} wks`;
-  if (days < 300) return `${Math.round(days / 30)} mths`;
+  if (days < 60) return `${Math.round(days / 7)} weeks`;
+  if (days < 300) return `${Math.round(days / 30)} months`;
   return formatMonthYear(useBy);
 }
 

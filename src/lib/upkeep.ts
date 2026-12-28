@@ -40,10 +40,13 @@ export function upkeepDueLabel(u: Upkeep, days: number): string {
   if (u.kind === 'warranty') {
     if (days === 0) return 'Warranty ends today';
     if (days === 1) return 'Warranty ends tomorrow';
-    return `Warranty ends in ${days} days`;
+    if (days < 60) return `Warranty ends in ${days} days`;
+    if (days < 700) return `Warranty ends in ${Math.round(days / 30.4)} months`;
+    return `Warranty ends in ${Math.round(days / 365)} years`;
   }
   if (days < 0) return days === -1 ? '1 day overdue' : `${-days} days overdue`;
   if (days === 0) return 'Due today';
   if (days === 1) return 'Due tomorrow';
-  return `Due in ${days} days`;
+  if (days < 60) return `Due in ${days} days`;
+  return `Due in ${Math.round(days / 30.4)} months`;
 }

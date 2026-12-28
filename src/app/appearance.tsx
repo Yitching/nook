@@ -32,7 +32,7 @@ export default function AppearanceScreen() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Txt variant="heavy" size={12} color={c.muted} style={{ letterSpacing: 1, textTransform: 'uppercase' }}>Preview</Txt>
+        <Txt variant="heavy" size={13} color={c.muted} style={{ letterSpacing: 1, textTransform: 'uppercase' }}>Preview</Txt>
         <Card innerStyle={{ padding: 14, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             {fun ? <Mascot size={54} /> : null}
@@ -44,7 +44,7 @@ export default function AppearanceScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: c.bg }}>
             {fun ? <FoodFace urgency="warm" color="#EEF3FA" size={30} /> : null}
             <Txt variant="heavy" size={15} style={{ flex: 1 }}>Fresh milk</Txt>
-            <Chip label="1 day" tone="warm" />
+            <Chip label="Tomorrow" tone="warm" />
           </View>
           {fun ? (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -96,7 +96,7 @@ function ThemeOption({ option, selected, accent, onPress }: { option: Theme; sel
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
       accessibilityLabel={`${option.name}. ${option.tagline}`}
       onPress={onPress}
       style={{

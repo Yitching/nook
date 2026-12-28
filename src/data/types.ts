@@ -158,6 +158,8 @@ export type NewChore = {
   assigneeId: string | null;
   points: number;
   repeatEveryDays: number | null;
+  /** When it's first due. Left out means today. */
+  nextDue?: DateOnly | null;
 };
 
 /** An edited chore: everything you can set when adding one, plus when it's next due. */

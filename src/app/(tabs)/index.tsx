@@ -1,15 +1,18 @@
-import { Link, router } from 'expo-router';
-import { useMemo } from 'react';
+import { Link, router, type Href } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { homeProgress, stockRows, todaysChores } from '../../data/derive';
+import { homeProgress, stockRows, todaysChores, type StockRow } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { billDueLabel, billsDueSoon } from '../../lib/bills';
 import { formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ChoreLine } from '../../ui/ChoreLine';
-import { FoodFace, foodColor, Icon, Mascot } from '../../ui/art';
-import { Card, Chip, Divider, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
-import { Avatar, HomeSwitcherPill, StreakBadge, urgencyTone } from '../../ui/parts';
+import { Icon, Mascot } from '../../ui/art';
+import { BillLine } from '../../ui/BillLine';
+import { ItemSheet } from '../../ui/ItemSheet';
+import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { Avatar, HomeSwitcherPill, ItemRow, StreakBadge } from '../../ui/parts';
+import { useToggleChore } from '../../ui/useToggleChore';
 import { UpkeepLine } from '../../ui/UpkeepLine';
 import { upkeepDueSoon } from '../../lib/upkeep';
 
@@ -19,8 +22,17 @@ function greeting(hour: number) {
   return 'Good evening';
 }
 
+const ADD: { label: string; name: string; href: Href }[] = [
+  { label: 'Food', name: 'Add food or another item to stock', href: '/add-item' },
+  { label: 'Shopping', name: 'Add to the shopping list', href: '/lists?add=1' },
+  { label: 'Expense', name: 'Add an expense', href: '/add-expense' },
+  { label: 'Chore', name: 'Add a chore', href: '/add-chore' },
+];
+
 export default function TodayScreen() {
-  const { snapshot, me, act } = useNook();
+  const { snapshot, me } = useNook();
+  const toggleChore = useToggleChore();
+  const [picked, setPicked] = useState<StockRow | null>(null);
   const { theme, fun } = useTheme();
   const c = theme.colors;
   const todayDate = today();
@@ -32,6 +44,8 @@ export default function TodayScreen() {
 
   const upkeepSoon = upkeepDueSoon(snapshot.upkeep, todayDate);
   const billsSoon = billsDueSoon(snapshot.bills, todayDate);
+  const urgentBills = billsSoon.filter(({ days }) => days <= 3);
+  const choresLeft = chores.filter((ch) => !ch.done).length;
   const toBuy = snapshot.listItems.filter((l) => !l.checked);
   const rescue = rows.filter((r) => r.bucket === 'expired' || r.bucket === 'soon');
   const soonest = rescue.slice(0, 3);
@@ -75,37 +89,68 @@ export default function TodayScreen() {
         <View style={{ gap: 4 }}>
           <Txt variant="head" size={32} accessibilityRole="header">{greeting(new Date().getHours())}</Txt>
           <Txt size={15} color={c.muted}>
-            {formatShortDay(todayDate)} · {rescue.length === 0 ? 'nothing to use up this week' : `${rescue.length} to use up this week`}
+            {[
+              formatShortDay(todayDate),
+              rescue.length ? `${rescue.length} to use up` : 'nothing to use up',
+              choresLeft ? `${choresLeft} ${choresLeft === 1 ? 'chore' : 'chores'}` : null,
+              urgentBills.length ? `${urgentBills.length} ${urgentBills.length === 1 ? 'bill' : 'bills'} to pay` : null,
+            ].filter(Boolean).join(' · ')}
           </Txt>
         </View>
       )}
 
-      <View style={{ gap: 10 }}>
+      <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', gap: 8 }}>
+        {ADD.filter((a) => a.href !== '/add-expense' || snapshot.billsReady).map((a) => (
+          <Pressable
+            key={a.label}
+            accessibilityRole="button"
+            accessibilityLabel={a.name}
+            onPress={() => router.push(a.href)}
+            style={{ flex: 1, minHeight: 64, paddingVertical: 8, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+          >
+            <Icon name="plus" size={18} color={c.link} strokeWidth={2.6} />
+            <Txt variant="heavy" size={13}>{a.label}</Txt>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={{ gap: 4 }}>
         <SectionTitle
           right={
-            <Link href="/stock" style={{ paddingVertical: 4 }}>
-              <Txt variant="heavy" size={14} color={c.link}>See all</Txt>
-            </Link>
+            <TextAction label={rescue.length > soonest.length ? `See all ${rescue.length}` : 'See all'} name="See all stock" onPress={() => router.navigate('/stock')} />
           }
         >
           {fun ? 'Rescue mission' : 'Use soon'}
         </SectionTitle>
         {soonest.length === 0 ? (
           <Card innerStyle={{ padding: 16 }}>
-            <Txt size={14} color={c.muted}>Nothing is close to its date. Add things from the Stock tab.</Txt>
+            <Txt size={14} color={c.muted}>Nothing is close to its date.</Txt>
           </Card>
         ) : (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            {soonest.map((r) => (
-              <Card key={r.item.id} style={{ flex: 1 }} innerStyle={{ padding: 12, gap: 6, alignItems: fun ? 'center' : 'flex-start', minHeight: 120 }}>
-                {fun ? <FoodFace urgency={r.urgency} color={foodColor(r.item.name)} size={42} /> : <Chip label={r.label} tone={urgencyTone(r)} />}
-                <Txt variant="heavy" size={14} numberOfLines={2} style={{ textAlign: fun ? 'center' : 'left' }}>{r.item.name}</Txt>
-                {fun ? <Chip label={r.label} tone={urgencyTone(r)} /> : <Txt size={13} color={c.muted}>{r.location?.name ?? ''}</Txt>}
-              </Card>
+          <Card>
+            {soonest.map((r, i) => (
+              <View key={r.item.id}>
+                {i > 0 ? <Divider /> : null}
+                <ItemRow row={r} onPress={() => setPicked(r)} />
+              </View>
             ))}
-          </View>
+          </Card>
         )}
       </View>
+
+      {urgentBills.length > 0 ? (
+        <View style={{ gap: 4 }}>
+          <SectionTitle right={<TextAction label="See all" name="See all bills" onPress={() => router.navigate('/bills')} />}>Bills to pay</SectionTitle>
+          <Card>
+            {urgentBills.map(({ bill }, i) => (
+              <View key={bill.id}>
+                {i > 0 ? <Divider /> : null}
+                <BillLine bill={bill} payer={memberName(bill.payerId)} on={todayDate} />
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       {fun && progress.savedPercent !== null ? (
         <Card innerStyle={{ padding: 14, gap: 10 }}>
@@ -128,15 +173,7 @@ export default function TodayScreen() {
       <View style={{ gap: 10 }}>
         <SectionTitle
           right={
-            <Link href="/chores" accessibilityLabel="See all chores" style={{ paddingVertical: 4 }}>
-              {fun ? (
-                <Txt variant="bold" size={13} color={c.muted}>
-                  {progress.leaderboard.slice(0, 3).map((p) => `${p.name} ${p.points}`).join(' · ')}
-                </Txt>
-              ) : (
-                <Txt variant="heavy" size={14} color={c.link}>See all</Txt>
-              )}
-            </Link>
+            <TextAction label="See all" name="See all chores" onPress={() => router.navigate('/chores')} />
           }
         >
           {fun ? 'Chores' : 'Chores today'}
@@ -157,9 +194,7 @@ export default function TodayScreen() {
                   row={ch}
                   open={{ label: `${ch.chore.title}, open Chores`, icon: 'chevronRight', onPress: () => router.navigate('/chores') }}
                   who={memberName(ch.chore.assigneeId)}
-                  onToggle={() =>
-                    act((b) => (ch.done ? (ch.myCompletionId ? b.uncompleteChore(ch.chore.homeId, ch.myCompletionId) : Promise.resolve()) : b.completeChore(ch.chore.homeId, ch.chore.id)))
-                  }
+                  onToggle={() => toggleChore(ch)}
                 />
               </View>
             ))
@@ -190,7 +225,7 @@ export default function TodayScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Txt variant="heavy" size={15}>Shopping list</Txt>
-                <Txt size={12} color={c.muted} numberOfLines={1}>
+                <Txt size={13} color={c.muted} numberOfLines={1}>
                   {toBuy.length === 0 ? 'Nothing to buy' : toBuy.slice(0, 4).map((l) => l.name).join(', ') + (toBuy.length > 4 ? '…' : '')}
                 </Txt>
               </View>
@@ -210,7 +245,7 @@ export default function TodayScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Txt variant="heavy" size={15}>Bills & expenses</Txt>
-                <Txt size={12} color={c.muted} numberOfLines={1}>
+                <Txt size={13} color={c.muted} numberOfLines={1}>
                   {billsSoon.length === 0 ? 'Nothing due this week' : billsSoon.map(({ bill, days }) => `${bill.title} ${billDueLabel(days).toLowerCase()}`).join(', ')}
                 </Txt>
               </View>
@@ -220,6 +255,8 @@ export default function TodayScreen() {
           </Card>
         </Pressable>
       </Link>
+
+      <ItemSheet row={picked} onClose={() => setPicked(null)} />
     </Screen>
   );
 }

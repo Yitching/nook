@@ -105,7 +105,7 @@ export function DeviceNotificationsRow({ notifications }: { notifications: Devic
         </View>
         <View style={{ flex: 1 }}>
           <Txt variant="heavy" size={15}>Notifications on this device</Txt>
-          <Txt size={12} color={c.muted}>{sub}</Txt>
+          <Txt size={13} color={c.muted}>{sub}</Txt>
         </View>
         {state.kind === 'ready' ? (
           <Toggle label="Notifications on this device" value={enabled} onChange={(v) => !busy && toggle(v)} />

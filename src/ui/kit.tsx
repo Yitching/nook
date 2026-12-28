@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -104,32 +104,34 @@ export function Chip({ label, tone }: { label: string; tone: Tone }) {
   const { theme } = useTheme();
   const { bg, ink } = toneColors(theme, tone);
   return (
-    <View style={{ backgroundColor: bg, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3, alignSelf: 'flex-start' }}>
-      <Txt variant="heavy" size={12} color={ink}>{label}</Txt>
+    <View style={{ backgroundColor: bg, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3 }}>
+      <Txt variant="heavy" size={13} color={ink}>{label}</Txt>
     </View>
   );
 }
 
-export function Pill({ label, selected, onPress, compact }: { label: string; selected: boolean; onPress(): void; compact?: boolean }) {
+/** A choice when `selected` is given; otherwise a small button. */
+export function Pill({ label, name, selected, onPress, compact }: { label: string; name?: string; selected?: boolean; onPress(): void; compact?: boolean }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const bw = Math.max(theme.shape.borderWidth, 1.5);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityLabel={name}
+      aria-pressed={selected}
       onPress={onPress}
       style={{
-        minHeight: 40,
-        paddingHorizontal: compact ? 12 : 15,
-        borderRadius: 20,
+        minHeight: 44,
+        paddingHorizontal: compact ? 13 : 15,
+        borderRadius: 22,
         justifyContent: 'center',
         backgroundColor: selected ? c.primary : c.surface,
         borderWidth: bw,
-        borderColor: selected && theme.shape.borderWidth < 2 ? c.primary : c.line,
+        borderColor: selected && theme.shape.borderWidth < 2 ? c.primary : c.control,
       }}
     >
-      <Txt variant="heavy" size={compact ? 13 : 14} color={selected ? c.onPrimary : c.ink}>{label}</Txt>
+      <Txt variant="heavy" size={compact ? 14 : 15} color={selected ? c.onPrimary : c.ink}>{label}</Txt>
     </Pressable>
   );
 }
@@ -143,17 +145,20 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange(v:
       accessibilityLabel={label}
       aria-checked={value}
       onPress={() => onChange(!value)}
-      hitSlop={6}
-      style={{
-        width: 52, height: 32, borderRadius: 16, padding: 3,
-        justifyContent: 'center',
-        alignItems: value ? 'flex-end' : 'flex-start',
-        backgroundColor: value ? c.primary : c.track,
-        borderWidth: theme.shape.borderWidth >= 2 ? 2 : 0,
-        borderColor: c.line,
-      }}
+      style={{ minHeight: 48, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}
     >
+      <View
+        style={{
+          width: 52, height: 32, borderRadius: 16, padding: theme.shape.borderWidth >= 2 ? 2 : 3,
+          justifyContent: 'center',
+          alignItems: value ? 'flex-end' : 'flex-start',
+          backgroundColor: value ? c.primary : c.control,
+          borderWidth: theme.shape.borderWidth >= 2 ? 2 : 0,
+          borderColor: c.line,
+        }}
+      >
       <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 1, shadowOffset: { width: 0, height: 1 }, elevation: 1 }} />
+      </View>
     </Pressable>
   );
 }
@@ -168,22 +173,24 @@ export function Button({
 }: {
   label: string;
   onPress(): void;
-  kind?: 'primary' | 'quiet' | 'danger';
+  /** `soft` is a second choice; `danger` is red text; `dangerSolid` is a red button. */
+  kind?: 'primary' | 'soft' | 'quiet' | 'danger' | 'dangerSolid';
   busy?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  if (kind !== 'primary') {
+  if (kind === 'quiet' || kind === 'danger') {
     return (
-      <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || busy} style={[{ minHeight: 44, justifyContent: 'center' }, style]}>
-        <Txt variant="heavy" size={15} color={kind === 'danger' ? c.danger : c.link}>{label}</Txt>
+      <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || busy} style={[{ minHeight: 48, minWidth: 48, justifyContent: 'center' }, style]}>
+        <Txt variant="heavy" size={16} color={kind === 'danger' ? c.danger : c.link}>{label}</Txt>
       </Pressable>
     );
   }
   const hard = theme.shape.hardShadow;
   const sticker = theme.shape.borderWidth >= 2;
+  const [bg, ink] = kind === 'soft' ? [c.soft, c.ink] : kind === 'dangerSolid' ? [c.danger, c.surface] : [c.primary, c.onPrimary];
   return (
     <Pressable
       accessibilityRole="button"
@@ -196,7 +203,8 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           paddingHorizontal: 18,
-          backgroundColor: c.primary,
+          paddingVertical: 8,
+          backgroundColor: bg,
           opacity: disabled ? 0.5 : 1,
           borderWidth: sticker ? theme.shape.borderWidth : 0,
           borderColor: c.line,
@@ -206,48 +214,53 @@ export function Button({
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={c.onPrimary} /> : <Txt variant="heavy" size={16} color={c.onPrimary}>{label}</Txt>}
+      {busy ? <ActivityIndicator color={ink} accessibilityLabel={label} /> : <Txt variant="heavy" size={16} color={ink} style={{ textAlign: 'center' }}>{label}</Txt>}
     </Pressable>
   );
 }
 
-export function Field(props: TextInputProps & { label?: string; style?: StyleProp<TextStyle> }) {
+/** Something to type in. `error` shows underneath and is read out with it. */
+export function Field(props: TextInputProps & { label?: string; error?: string | null; style?: StyleProp<TextStyle>; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const { theme } = useTheme();
   const c = theme.colors;
-  const { label, style, ...rest } = props;
+  const { label, error, style, ...rest } = props;
+  const errorId = useId();
   const input = (
     <TextInput
       placeholderTextColor={c.muted}
       accessibilityLabel={label}
       {...rest}
+      {...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : null)}
       style={[
         {
           minHeight: 48,
           paddingHorizontal: 14,
           borderRadius: 14,
           borderWidth: Math.max(theme.shape.borderWidth, 1.5),
-          borderColor: c.line,
+          borderColor: error ? c.danger : c.control,
           backgroundColor: c.surface,
           color: c.ink,
           fontFamily: theme.fonts.bodyBold,
           fontSize: 16,
+          ...(rest.multiline ? { paddingTop: 12, paddingBottom: 12, minHeight: 84 } : null),
         },
         style,
       ]}
     />
   );
-  if (!label) return input;
+  if (!label && !error) return input;
   return (
     <View style={{ gap: 6 }}>
-      <Txt variant="heavy" size={14}>{label}</Txt>
+      {label ? <Txt variant="heavy" size={15}>{label}</Txt> : null}
       {input}
+      {error ? <Txt nativeID={errorId} variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
     </View>
   );
 }
 
-export function Screen({ children, scroll = true, padBottom = 120 }: { children: ReactNode; scroll?: boolean; padBottom?: number }) {
+export function Screen({ children, scroll = true, padBottom = 32 }: { children: ReactNode; scroll?: boolean; padBottom?: number }) {
   const { theme } = useTheme();
-  const content = <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: padBottom, gap: 16 }}>{children}</View>;
+  const content = <View role="main" style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: padBottom, gap: 16 }}>{children}</View>;
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{content}</ScrollView> : content}
@@ -257,9 +270,29 @@ export function Screen({ children, scroll = true, padBottom = 120 }: { children:
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-      <Txt variant="head" size={18} accessibilityRole="header">{children}</Txt>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: right ? 44 : undefined }}>
+      <Txt variant="head" size={19} accessibilityRole="header" aria-level={2} style={{ flexShrink: 1 }}>{children}</Txt>
       {right}
+    </View>
+  );
+}
+
+/** A small text button at the end of a heading, big enough to tap. */
+export function TextAction({ label, name, onPress }: { label: string; name?: string; onPress(): void }) {
+  const { theme } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} style={{ minHeight: 44, minWidth: 48, paddingHorizontal: 10, marginRight: -10, alignItems: 'flex-end', justifyContent: 'center' }}>
+      <Txt variant="heavy" size={15} color={theme.colors.link}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+/** A bar under a list for adding to it. It never covers what's in the list. */
+export function AddBar({ label, onPress }: { label: string; onPress(): void }) {
+  const { theme } = useTheme();
+  return (
+    <View style={{ backgroundColor: theme.colors.bg, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 6 }}>
+      <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}><Button label={label} onPress={onPress} /></View>
     </View>
   );
 }

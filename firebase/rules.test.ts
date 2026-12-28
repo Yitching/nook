@@ -177,6 +177,15 @@ describe('private items', () => {
   it('marking used records who and when', async () => {
     await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { status: 'used', finishedBy: 'bob', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));
   });
+  it('something used up can be put back, but not changed on the way', async () => {
+    const ref = doc(bob(), 'homes/h1/items/shared1');
+    await updateDoc(ref, { status: 'used', finishedBy: 'bob', finishedAt: serverTimestamp(), finishedMonth: '2026-12' });
+    const back = { status: 'active', finishedBy: null, finishedAt: null, finishedMonth: null };
+    await assertFails(updateDoc(ref, { ...back, name: 'Other' }));
+    await assertFails(updateDoc(ref, { status: 'active' }));
+    await assertFails(updateDoc(doc(eve(), 'homes/h1/items/shared1'), back));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/items/shared1'), back));
+  });
   it('you cannot mark something used in someone else’s name', async () => {
     await assertFails(updateDoc(doc(bob(), 'homes/h1/items/shared1'), { status: 'binned', finishedBy: 'alice', finishedAt: serverTimestamp(), finishedMonth: '2026-12' }));
   });

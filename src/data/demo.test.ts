@@ -100,7 +100,7 @@ describe('today helpers on the sample data', () => {
     const rows = stockRows(await demo.loadHome('h-family'));
     expect(rows[0].item.name).toBe('Leftover curry');
     expect(rows[0].bucket).toBe('expired');
-    expect(rows.find((r) => r.item.name === 'Fresh milk')?.label).toBe('1 day');
+    expect(rows.find((r) => r.item.name === 'Fresh milk')?.label).toBe('Tomorrow');
   });
 
   it('edits items, chores and upkeep, and deletes chores', async () => {
@@ -151,6 +151,21 @@ describe('today helpers on the sample data', () => {
     expect(job.nextDue).toBe(addMonths(today(), 2));
     await demo.deleteUpkeep('h-family', job.id);
     expect((await demo.loadHome('h-family')).upkeep.some((u) => u.id === job.id)).toBe(false);
+  });
+
+  it('puts back used, deleted and done things', async () => {
+    const load = () => demo.loadHome('h-family');
+    const item = (await load()).items[0];
+    await demo.finishItem('h-family', item.id, 'used');
+    await demo.restoreItem('h-family', item);
+    expect((await load()).items.find((i) => i.id === item.id)).toEqual(item);
+    await demo.deleteItem('h-family', item.id);
+    await demo.restoreItem('h-family', item);
+    expect((await load()).items.filter((i) => i.id === item.id)).toEqual([item]);
+    const job = (await load()).upkeep.find((u) => u.kind === 'task')!;
+    await demo.completeUpkeep('h-family', job.id);
+    await demo.restoreUpkeep('h-family', job);
+    expect((await load()).upkeep.find((u) => u.id === job.id)).toEqual(job);
   });
 
   it('pays bills, records who paid, and can undo it', async () => {

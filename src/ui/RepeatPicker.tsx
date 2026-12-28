@@ -39,7 +39,7 @@ export function RepeatPicker({ presets, units, max, value, onChange }: {
 
   return (
     <View style={{ gap: 8 }}>
-      <Txt variant="heavy" size={14}>How often</Txt>
+      <Txt variant="heavy" size={15}>How often</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {presets.map((p) => (
           <Pill

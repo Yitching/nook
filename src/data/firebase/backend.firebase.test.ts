@@ -161,6 +161,36 @@ describe('Firebase backend', () => {
     expect(changes.length).toBeGreaterThan(0);
   });
 
+  it('can put things back: items, upkeep, chores and list lines', async () => {
+    const day = addMonths(today(), 1);
+    await alice.backend.addItem(homeId, { name: 'Yoghurt', locationId: null, expiryDate: day, openedOn: null, daysGoodAfterOpening: null, private: false });
+    const find = async () => (await bob.backend.loadHome(homeId)).items.find((i) => i.name === 'Yoghurt' && i.status === 'active');
+    const item = (await find())!;
+    await bob.backend.finishItem(homeId, item.id, 'binned');
+    expect(await find()).toBeUndefined();
+    await bob.backend.restoreItem(homeId, item);
+    expect(await find()).toMatchObject({ id: item.id, expiryDate: day, finishedBy: null });
+    await bob.backend.deleteItem(homeId, item.id);
+    await bob.backend.restoreItem(homeId, item);
+    expect(await find()).toMatchObject({ id: item.id, expiryDate: day });
+    await bob.backend.deleteItem(homeId, item.id);
+
+    await alice.backend.addUpkeep(homeId, { title: 'Clean filter', kind: 'task', repeatEveryMonths: 1, nextDue: day, notes: 'n' });
+    const job = async () => (await bob.backend.loadHome(homeId)).upkeep.find((u) => u.title === 'Clean filter');
+    const before = (await job())!;
+    await bob.backend.completeUpkeep(homeId, before.id);
+    await bob.backend.restoreUpkeep(homeId, before);
+    expect(await job()).toEqual(before);
+    await bob.backend.deleteUpkeep(homeId, before.id);
+    await bob.backend.restoreUpkeep(homeId, before);
+    expect(await job()).toEqual(before);
+    await bob.backend.deleteUpkeep(homeId, before.id);
+
+    const line = await bob.backend.addListItem(homeId, 'Tofu', null);
+    expect((await bob.backend.loadHome(homeId)).listItems.map((l) => l.id)).toContain(line);
+    await bob.backend.deleteListItem(homeId, line);
+  });
+
   it('tracks upkeep and warranties', async () => {
     await alice.backend.addUpkeep(homeId, { title: 'Service the aircon', kind: 'task', repeatEveryMonths: 3, nextDue: '2026-12-01', notes: null });
     await alice.backend.addUpkeep(homeId, { title: 'Fridge warranty', kind: 'warranty', repeatEveryMonths: 6, nextDue: '2027-06-30', notes: 'In the drawer' });

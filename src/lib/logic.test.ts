@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, addMonths, daysBetween, monthGrid, parseUserDate } from './dates';
+import { readList } from './shopping';
 import { nextUpkeepDue, repeatMonthsLabel, upkeepDueLabel, upkeepDueSoon } from './upkeep';
 import type { Upkeep } from '../data/types';
 import { bucket, daysLabel, daysLeft, urgency, expiryDate, expiryReason, useBySentence } from './expiry';
@@ -33,6 +34,34 @@ describe('dates', () => {
     expect(parseUserDate('2027-07-03')).toBe('2027-07-03');
     expect(parseUserDate('31 Feb 2027')).toBeNull();
     expect(parseUserDate('soon')).toBeNull();
+  });
+  it.each([
+    ['2 jan', '2027-01-02'], ['2/1', '2027-01-02'], ['12 Dec', '2026-12-12'], ['Dec 25', '2026-12-25'], ['2nd Jan 2027', '2027-01-02'],
+    ['020127', '2027-01-02'], ['02012027', '2027-01-02'], ['Jan 2027', '2027-01-31'], ['2/2028', '2028-02-29'], ['Sat 2 Jan', '2027-01-02'],
+    ['5 days', '2026-12-17'], ['in 2 weeks', '2026-12-26'], ['a month', '2027-01-12'], ['1 year', '2027-12-12'], ['Tomorrow', '2026-12-13'],
+    ['29 Feb', '2028-02-29'],
+  ])('reads “%s” as a date still to come', (typed, date) => {
+    expect(parseUserDate(typed, { on: TODAY })).toBe(date);
+  });
+  it.each([['2 jan', '2026-01-02'], ['12 dec', '2026-12-12'], ['20 Dec', '2025-12-20'], ['yesterday', '2026-12-11'], ['3 days ago', '2026-12-09'], ['1 week', '2026-12-05']])(
+    'reads “%s” as a date gone by', (typed, date) => {
+      expect(parseUserDate(typed, { on: TODAY, past: true })).toBe(date);
+    });
+  it.each(['32 Jan', '2/13', 'Foo 2027', '13/2027', '5', 'xyz 3', '31/4'])('does not guess at “%s”', (typed) => {
+    expect(parseUserDate(typed, { on: TODAY })).toBeNull();
+  });
+});
+
+describe('shopping list typing', () => {
+  it('splits on commas and new lines, and drops repeats', () => {
+    expect(readList('Rice, Onions 3\nMilk x2, rice,')).toEqual([
+      { name: 'Rice', quantity: null }, { name: 'Onions', quantity: '3' }, { name: 'Milk', quantity: '2' },
+    ]);
+  });
+  it('leaves sizes and typed quantities alone', () => {
+    expect(readList('Coke 1.5L')).toEqual([{ name: 'Coke 1.5L', quantity: null }]);
+    expect(readList('Eggs', '10')).toEqual([{ name: 'Eggs', quantity: '10' }]);
+    expect(readList(' , ')).toEqual([]);
   });
 });
 
@@ -80,12 +109,12 @@ describe('urgency, buckets and labels', () => {
     expect(urgency(null)).toBe('none');
   });
   it('writes short chip labels', () => {
-    expect(daysLabel(-1, '2026-12-11')).toBe('1 day ago');
+    expect(daysLabel(-1, '2026-12-11')).toBe('Yesterday');
     expect(daysLabel(0, TODAY)).toBe('Today');
-    expect(daysLabel(1, '2026-12-13')).toBe('1 day');
+    expect(daysLabel(1, '2026-12-13')).toBe('Tomorrow');
     expect(daysLabel(6, '2026-12-18')).toBe('6 days');
-    expect(daysLabel(14, '2026-12-26')).toBe('2 wks');
-    expect(daysLabel(150, '2027-05-11')).toBe('5 mths');
+    expect(daysLabel(14, '2026-12-26')).toBe('2 weeks');
+    expect(daysLabel(150, '2027-05-11')).toBe('5 months');
     expect(daysLabel(320, '2027-10-28')).toBe('Oct 2027');
   });
 });
