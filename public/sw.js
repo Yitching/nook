@@ -67,15 +67,21 @@ self.addEventListener('push', (event) => {
   }
   const data = payload.data || payload.notification || payload;
   const title = data.title || 'nook';
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || '',
-      icon: '/icons/roof-192.png',
-      badge: '/icons/roof-badge-96.png',
-      tag: data.tag || 'nook',
-      data: { url: data.url || '/' },
-    }),
-  );
+  const shown = self.registration.showNotification(title, {
+    body: data.body || '',
+    icon: '/icons/roof-192.png',
+    badge: '/icons/roof-badge-96.png',
+    tag: data.tag || 'nook',
+    // Alert again when a newer one replaces it.
+    renotify: true,
+    data: { url: data.url || '/' },
+  });
+  // Tell any open nook page, so the test button can say it got here.
+  const tell = (ok) =>
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((pages) => pages.forEach((page) => page.postMessage({ type: 'nook-push', shown: ok })));
+  event.waitUntil(shown.then(() => tell(true), (e) => tell(false).then(() => Promise.reject(e))));
 });
 
 self.addEventListener('notificationclick', (event) => {

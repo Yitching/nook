@@ -55,6 +55,20 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
+/** Resolves when the service worker (public/sw.js) says a push got here. */
+function waitForPush() {
+  let stop = () => {};
+  const result = new Promise<'shown' | 'notShown'>((resolve) => {
+    const listen = (event: MessageEvent) => {
+      if (event.data?.type === 'nook-push') resolve(event.data.shown ? 'shown' : 'notShown');
+    };
+    navigator.serviceWorker.addEventListener('message', listen);
+    navigator.serviceWorker.startMessages();
+    stop = () => navigator.serviceWorker.removeEventListener('message', listen);
+  });
+  return { result, stop };
+}
+
 function codeOf(e: unknown): string {
   const { code, name } = (e ?? {}) as { code?: unknown; name?: unknown };
   return typeof code === 'string' ? code : typeof name === 'string' ? name : 'unknown';
@@ -192,13 +206,20 @@ export function makeNotifications({ app, auth, db }: { app: FirebaseApp; auth: A
     async sendTest() {
       const user = auth.currentUser;
       if (!user) throw new Error('Please sign in again.');
-      const response = await fetch('/api/test-notification', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${await user.getIdToken()}` },
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error ?? 'Couldn’t send a test notification. Try again later.');
+      // Listen before sending: it can arrive before the server answers.
+      const arrival = waitForPush();
+      try {
+        const response = await fetch('/api/test-notification', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error ?? 'Couldn’t send a test notification. Try again later.');
+        }
+        return await within(20_000, arrival.result).catch(() => 'notArrived' as const);
+      } finally {
+        arrival.stop();
       }
     },
   };

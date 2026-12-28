@@ -154,8 +154,9 @@ export async function sendDigests(db: Firestore, sender: Sender, digests: Digest
     try {
       await sender.send({
         token: d.token,
-        // Data-only, so nook's service worker decides how it looks.
-        webpush: { headers: { Urgency: 'normal', TTL: String(12 * 3600) }, data: { title: d.title, body: d.body, url, tag: 'nook-morning' } },
+        // Data-only, so nook's service worker decides how it looks. High urgency,
+        // or a phone that is saving battery can hold it back for hours.
+        webpush: { headers: { Urgency: 'high', TTL: String(12 * 3600) }, data: { title: d.title, body: d.body, url, tag: 'nook-morning' } },
       });
       sent++;
     } catch (e) {

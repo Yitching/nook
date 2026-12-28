@@ -42,8 +42,11 @@ export interface DeviceNotifications {
   /** Asks permission if needed, then signs this device up. */
   enable(): Promise<void>;
   disable(): Promise<void>;
-  /** Sends a notification to this person's devices right away. */
-  sendTest(): Promise<void>;
+  /**
+   * Sends a notification to this person's devices right away, then waits a
+   * little to see what this device does with it.
+   */
+  sendTest(): Promise<'shown' | 'notShown' | 'notArrived'>;
 }
 
 /**

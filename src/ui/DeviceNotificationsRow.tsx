@@ -10,6 +10,12 @@ type State =
   | { kind: 'unavailable'; reason: string }
   | { kind: 'ready'; enabled: boolean };
 
+const TEST_RESULT = {
+  shown: 'It reached this device. Swipe down from the top to see it.',
+  notShown: 'It reached this device, but the device wouldn’t show it. Check its notification settings for nook.',
+  notArrived: 'Sent, but it hasn’t reached this device yet. It may be saving battery. Wait a minute, then try again.',
+};
+
 /** "Notifications on this device": the switch that makes the reminder settings below actually reach you. */
 export function DeviceNotificationsRow({ notifications }: { notifications: DeviceNotifications }) {
   const { theme } = useTheme();
@@ -125,7 +131,10 @@ export function DeviceNotificationsRow({ notifications }: { notifications: Devic
               kind="quiet"
               label="Send a test notification"
               busy={busy}
-              onPress={() => run(async () => { await notifications.sendTest(); return 'Sent. It should pop up in a few seconds.'; })}
+              onPress={() => run(async () => {
+                setMessage({ text: 'Sending…', error: false });
+                return TEST_RESULT[await notifications.sendTest()];
+              })}
             />
           ) : null}
         </View>
