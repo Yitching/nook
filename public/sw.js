@@ -1,7 +1,7 @@
 // nook's service worker: makes the web app installable, lets it open without
 // a connection, and shows reminder notifications.
 
-const CACHE = 'nook-v1';
+const CACHE = 'nook-v2';
 const SHELL = '/index.html';
 
 self.addEventListener('install', (event) => {
@@ -39,6 +39,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Built files have a content hash in their name, so a saved copy never goes stale.
+  // Icons don't: give a changed icon a new file name.
   if (url.pathname.startsWith('/_expo/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
       caches.match(request).then(
@@ -69,8 +70,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/badge-96.png',
+      icon: '/icons/roof-192.png',
+      badge: '/icons/roof-badge-96.png',
       tag: data.tag || 'nook',
       data: { url: data.url || '/' },
     }),
