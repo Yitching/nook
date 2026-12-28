@@ -190,10 +190,10 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
   return {
     signedIn: true,
     profiles: {
-      [ME]: { id: ME, displayName: 'You', theme: 'minimal', funExtras: null },
-      'u-mum': { id: 'u-mum', displayName: 'Mum', theme: 'minimal', funExtras: null },
-      'u-dad': { id: 'u-dad', displayName: 'Dad', theme: 'minimal', funExtras: null },
-      'u-alvin': { id: 'u-alvin', displayName: 'Alvin', theme: 'soda', funExtras: null },
+      [ME]: { id: ME, displayName: 'You', theme: 'minimal', funExtras: null, font: null },
+      'u-mum': { id: 'u-mum', displayName: 'Mum', theme: 'minimal', funExtras: null, font: null },
+      'u-dad': { id: 'u-dad', displayName: 'Dad', theme: 'minimal', funExtras: null, font: null },
+      'u-alvin': { id: 'u-alvin', displayName: 'Alvin', theme: 'soda', funExtras: null, font: null },
     },
     homes: [
       { id: family, name: 'Family home' },

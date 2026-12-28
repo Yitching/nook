@@ -11,7 +11,8 @@ import { Icon, Mascot } from '../../ui/art';
 import { BillLine } from '../../ui/BillLine';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
-import { HomeButton, HomeSwitcherPill, ItemRow, StreakBadge } from '../../ui/parts';
+import { HomeButton, HomeSwitcherPill, ItemRow } from '../../ui/parts';
+import { PointsCard } from '../../ui/Points';
 import { Hint } from '../../ui/Hint';
 import { useBigText } from '../../ui/useBigText';
 import { useToggleChore } from '../../ui/useToggleChore';
@@ -62,10 +63,7 @@ export default function TodayScreen() {
       {probe}
       <View style={{ flexDirection: 'row', flexWrap: width < 250 ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <HomeSwitcherPill />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {fun && !tight ? <StreakBadge days={progress.streak} /> : null}
-          <HomeButton />
-        </View>
+        <HomeButton />
       </View>
 
       <Hint id="home-button" text="Members, invites, themes and reminders are under Home, just above." />
@@ -100,20 +98,25 @@ export default function TodayScreen() {
         </View>
       )}
 
-      <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: width < 375 ? 4 : 6 }}>
         {ADD.filter((a) => a.href !== '/add-expense' || snapshot.billsReady).map((a) => (
           <Pressable
             key={a.label}
             accessibilityRole="button"
             accessibilityLabel={a.name}
             onPress={() => router.push(a.href)}
-            style={{ flexGrow: 1, flexBasis: tight ? '40%' : 74, minHeight: tight || height < 700 ? 48 : 64, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, borderWidth: Math.max(theme.shape.borderWidth, 1), borderColor: c.control, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ flexGrow: 1, flexBasis: tight ? '40%' : 'auto', minHeight: 44, justifyContent: 'center' }}
           >
-            <Icon name="plus" size={18} color={c.link} strokeWidth={2.6} />
-            <Txt variant="heavy" size={13}>{a.label}</Txt>
+            {/* Drawn smaller than the 44 that's easy to tap. */}
+            <View style={{ minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: width < 375 ? 3 : 5, borderRadius: 17, borderWidth: Math.min(Math.max(theme.shape.borderWidth, 1), 2), borderColor: c.control, backgroundColor: c.surface }}>
+              <Icon name="plus" size={13} color={c.link} strokeWidth={3} />
+              <Txt variant="heavy" size={13}>{a.label}</Txt>
+            </View>
           </Pressable>
         ))}
       </View>
+
+      {fun ? <PointsCard board={progress.leaderboard} me={me} streak={progress.streak} /> : null}
 
       <View style={{ gap: 6 }}>
         <SectionTitle

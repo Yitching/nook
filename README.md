@@ -29,6 +29,7 @@ Built with Expo (React Native, iOS, Android and web). Data lives in Firebase, an
 - **Morning reminders** by push notification, about 7am: things to use up in the next 3 days, your chores due, upkeep due soon, warranties ending in 30, 7 or 1 days, and bills due in the next 3 days or up to a week overdue. Each person picks which kinds they want for each home, and turns notifications on for each device.
 - **Themes** are a per-person setting, so two people in the same home can use different ones.
   - Themes: Minimal, Sunny Side, Soda Pop, Bubblegum, Matcha Mochi, Midnight Snack.
+  - Fonts: the theme's own, or Clean, Classic, Easy to read or Rounded with any theme.
   - **Fun extras** (the Nooky mascot, food faces, points, streaks) have their own switch. It is off by default on Minimal and on for the rest.
 - **Installable web app**: an app icon, opens full screen from the Home Screen, and opens without a connection to show the last version.
 

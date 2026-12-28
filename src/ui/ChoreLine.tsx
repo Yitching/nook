@@ -3,7 +3,8 @@ import { Pressable, View } from 'react-native';
 import type { TodayChore } from '../data/derive';
 import { useTheme } from '../theme/ThemeProvider';
 import { Icon, type ICONS } from './art';
-import { Chip, Row, Txt } from './kit';
+import { Row, Txt } from './kit';
+import { PointsBadge } from './Points';
 
 type Open = { label: string; icon: keyof typeof ICONS; onPress(): void };
 
@@ -52,7 +53,7 @@ export function ChoreLine({ row, who, onToggle, open }: { row: TodayChore; who: 
           </Txt>
           <Txt size={13} color={c.muted}>{who}</Txt>
         </View>
-        {fun ? <Chip label={`+${row.chore.points}`} tone="ok" /> : null}
+        {fun ? <PointsBadge points={row.chore.points} /> : null}
         {open.icon === 'pencil' ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : <Icon name={open.icon} size={18} color={c.muted} />}
       </Pressable>
     </Row>

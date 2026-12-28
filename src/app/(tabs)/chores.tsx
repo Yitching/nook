@@ -6,11 +6,11 @@ import { useNook } from '../../data/NookProvider';
 import { repeatLabel } from '../../lib/chores';
 import { daysBetween, formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Crown } from '../../ui/art';
 import { ChoreCalendar } from '../../ui/ChoreCalendar';
 import { ChoreLine } from '../../ui/ChoreLine';
-import { AddPill, Card, Chip, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
-import { Avatar, TabTitle } from '../../ui/parts';
+import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { TabTitle } from '../../ui/parts';
+import { ChoreChart } from '../../ui/Points';
 import { UpkeepLine } from '../../ui/UpkeepLine';
 import { useToggleChore } from '../../ui/useToggleChore';
 
@@ -47,17 +47,7 @@ export default function ChoresScreen() {
       ) : (
         <>
           {fun ? (
-            <Card innerStyle={{ padding: 14, gap: 10 }}>
-              <Txt variant="head" size={17}>This month’s chore chart</Txt>
-              {progress.leaderboard.map((p, i) => (
-                <View key={p.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Avatar name={p.name} index={snapshot.members.findIndex((m) => m.userId === p.userId)} size={30} />
-                  <Txt variant="heavy" size={15} style={{ flex: 1 }}>{p.name}</Txt>
-                  {i === 0 && p.points > 0 ? <Crown /> : null}
-                  <Chip label={`${p.points} pts`} tone="ok" />
-                </View>
-              ))}
-            </Card>
+            <ChoreChart board={progress.leaderboard} members={snapshot.members} />
           ) : null}
 
           <View style={{ gap: 8 }}>

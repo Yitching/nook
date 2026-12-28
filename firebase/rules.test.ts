@@ -107,6 +107,11 @@ describe('profiles', () => {
   it('housemates cannot read your profile', async () => {
     await assertFails(getDoc(doc(bob(), 'users/alice')));
   });
+  it('you can choose your lettering, from the ones there are', async () => {
+    const bobs = { displayName: 'Bob', theme: 'soda', funExtras: null };
+    for (const font of ['clean', 'classic', 'easy', 'rounded', null]) await assertSucceeds(setDoc(doc(bob(), 'users/bob'), { ...bobs, font }));
+    for (const font of ['comic', 1, '']) await assertFails(setDoc(doc(bob(), 'users/bob'), { ...bobs, font }));
+  });
   it('rejects unknown themes and extra fields', async () => {
     await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'neon', funExtras: null }));
     await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'soda', funExtras: null, admin: true }));

@@ -1,4 +1,5 @@
 import type { DateOnly } from '../lib/dates';
+import type { FontKey } from '../theme/fonts';
 import type { ThemeKey } from '../theme/tokens';
 
 export type Role = 'owner' | 'member';
@@ -9,6 +10,8 @@ export type Profile = {
   theme: ThemeKey;
   /** null = follow the theme's default. */
   funExtras: boolean | null;
+  /** null = the theme's own lettering. */
+  font: FontKey | null;
 };
 
 export type HomeSummary = {

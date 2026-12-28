@@ -41,6 +41,7 @@ import { randomInts } from '../../lib/random';
 import { dueDayFor, nextBillDue } from '../../lib/bills';
 import type { SavedRepeat } from '../../lib/repeat';
 import { nextUpkeepDue } from '../../lib/upkeep';
+import { isFontKey } from '../../theme/fonts';
 import { isThemeKey } from '../../theme/tokens';
 import { FriendlyError, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
@@ -239,6 +240,7 @@ export class FirebaseBackend implements Backend {
           displayName: r.displayName,
           theme: isThemeKey(r.theme) ? r.theme : 'minimal',
           funExtras: typeof r.funExtras === 'boolean' ? r.funExtras : null,
+          font: isFontKey(r.font) ? r.font : null,
         };
       }
       // First visit: start a profile from the account's name or email.
@@ -246,7 +248,7 @@ export class FirebaseBackend implements Backend {
       const fallback = (user?.displayName || user?.email?.split('@')[0] || 'Me').trim().slice(0, 40) || 'Me';
       const profile = { displayName: fallback, theme: 'minimal' as const, funExtras: null };
       await setDoc(ref, profile);
-      return { id, ...profile };
+      return { id, ...profile, font: null };
     });
   }
 
@@ -258,6 +260,7 @@ export class FirebaseBackend implements Backend {
         displayName: (patch.displayName ?? current.displayName).trim().slice(0, 40),
         theme: patch.theme ?? current.theme,
         funExtras: patch.funExtras !== undefined ? patch.funExtras : current.funExtras,
+        font: patch.font !== undefined ? patch.font : current.font,
       };
       if (!next.displayName) throw new FriendlyError('Your name can’t be empty.');
       const batch = writeBatch(this.db);

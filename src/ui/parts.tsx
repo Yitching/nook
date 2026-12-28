@@ -24,7 +24,7 @@ export function HomeSwitcherPill() {
         ) : (
           <View style={{ width: 6 }} />
         )}
-        <Txt variant="heavy" size={15} style={{ maxWidth: 180, flexShrink: 1 }}>{activeHome?.name ?? 'Home'}</Txt>
+        <Txt variant="heavy" size={15} numberOfLines={1} style={{ maxWidth: 220, flexShrink: 1 }}>{activeHome?.name ?? 'Home'}</Txt>
         <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
       </Pressable>
     </Link>
@@ -68,8 +68,10 @@ export function HomeLine({ detail }: { detail: string }) {
   const c = theme.colors;
   return (
     <Link href="/homes" asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${activeHome?.name}, ${detail}. Switch home`} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
-        <Txt variant="heavy" size={15} color={c.muted} style={{ flexShrink: 1 }}>{`${activeHome?.name} · ${detail}`}</Txt>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${activeHome?.name}, ${detail}. Switch home`} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%', alignSelf: 'flex-start' }}>
+        {/* A long name is cut short here, never the detail. The list of homes has it in full. */}
+        <Txt variant="heavy" size={15} color={c.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{activeHome?.name}</Txt>
+        <Txt variant="heavy" size={15} color={c.muted} style={{ flexShrink: 0 }}>{`· ${detail}`}</Txt>
         <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
       </Pressable>
     </Link>

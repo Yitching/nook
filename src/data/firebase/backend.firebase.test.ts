@@ -128,7 +128,9 @@ describe('Firebase backend', () => {
 
   it('saves your theme, and your new name reaches your homes', async () => {
     await bob.backend.updateProfile({ theme: 'soda', funExtras: true, displayName: 'Bobby' });
-    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', funExtras: true, displayName: 'Bobby' });
+    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', funExtras: true, displayName: 'Bobby', font: null });
+    await bob.backend.updateProfile({ font: 'classic' });
+    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', font: 'classic' });
     const members = (await alice.backend.loadHome(homeId)).members.map((m) => m.displayName);
     expect(members).toEqual(['Alice', 'Bobby']);
   });

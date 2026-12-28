@@ -37,3 +37,15 @@ export function pointsByPerson(
   }
   return totals;
 }
+
+/** How you're doing against the others, in a sentence. `board` has the most points first. */
+export function standing(board: { userId: string; name: string; points: number }[], me: string): string {
+  const mine = board.find((p) => p.userId === me)?.points ?? 0;
+  const others = board.filter((p) => p.userId !== me);
+  const best = others[0];
+  if (!best) return 'Earned this month.';
+  if (mine === 0 && best.points === 0) return 'Tick off a chore to earn the first ones.';
+  if (mine > best.points) return `You’re in the lead, ${mine - best.points} ahead of ${best.name}.`;
+  if (mine === best.points) return `Level with ${best.name} this month.`;
+  return `${best.name} is ahead by ${best.points - mine}.`;
+}

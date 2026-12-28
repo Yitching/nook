@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
-import { useTheme } from '../theme/ThemeProvider';
+import { FONT_KEYS, FONTS } from '../theme/fonts';
+import { useLettering, useTheme } from '../theme/ThemeProvider';
 import { THEMES, type Theme, type ThemeKey } from '../theme/tokens';
 import { DoorwayMark, FoodFace, Icon, Mascot } from '../ui/art';
-import { Button, Card, Chip, Screen, SectionTitle, Toggle, Txt } from '../ui/kit';
+import { Button, Card, Chip, Divider, Row, Screen, SectionTitle, Toggle, Txt } from '../ui/kit';
 
 const FAVOURITES: ThemeKey[] = ['minimal', 'sunny', 'soda'];
 const MORE: ThemeKey[] = ['bubblegum', 'matcha', 'midnight'];
@@ -12,6 +13,8 @@ const MORE: ThemeKey[] = ['bubblegum', 'matcha', 'midnight'];
 export default function AppearanceScreen() {
   const { profile, updateProfile } = useNook();
   const { theme, fun } = useTheme();
+  // So each choice below is shown in its own lettering.
+  useLettering(...FONT_KEYS);
   const c = theme.colors;
   if (!profile) return null;
 
@@ -59,12 +62,38 @@ export default function AppearanceScreen() {
       <View style={{ gap: 8 }} accessibilityRole="radiogroup">
         <SectionTitle>Theme</SectionTitle>
         {FAVOURITES.map((k) => (
-          <ThemeOption key={k} option={THEMES[k]} selected={profile.theme === k} accent={c.primary} onPress={() => pick(k)} />
+          <ThemeOption key={k} option={profile.font ? { ...THEMES[k], fonts: theme.fonts } : THEMES[k]} selected={profile.theme === k} accent={c.primary} onPress={() => pick(k)} />
         ))}
         <Txt variant="heavy" size={14} color={c.muted} style={{ marginTop: 6 }}>More themes</Txt>
         {MORE.map((k) => (
-          <ThemeOption key={k} option={THEMES[k]} selected={profile.theme === k} accent={c.primary} onPress={() => pick(k)} />
+          <ThemeOption key={k} option={profile.font ? { ...THEMES[k], fonts: theme.fonts } : THEMES[k]} selected={profile.theme === k} accent={c.primary} onPress={() => pick(k)} />
         ))}
+      </View>
+
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Font">
+        <SectionTitle>Font</SectionTitle>
+        <Card>
+          {[null, ...FONT_KEYS].map((k, i) => {
+            const on = (profile.font ?? null) === k;
+            const { name, about, fonts } = k ? FONTS[k] : { name: 'Theme’s own', about: `The one made for ${theme.name}.`, fonts: THEMES[profile.theme].fonts };
+            return (
+              <View key={k ?? 'theme'}>
+                {i > 0 ? <Divider /> : null}
+                <Pressable accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${name}. ${about}`} onPress={() => updateProfile({ font: k })}>
+                  <Row>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontFamily: fonts.head, fontSize: 18, lineHeight: 24, color: c.ink }}>{name}</Text>
+                      <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: c.muted }}>{about}</Text>
+                    </View>
+                    <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2.5, borderColor: on ? c.primary : c.control, alignItems: 'center', justifyContent: 'center' }}>
+                      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+                    </View>
+                  </Row>
+                </Pressable>
+              </View>
+            );
+          })}
+        </Card>
       </View>
 
       <Card innerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
