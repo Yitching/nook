@@ -208,7 +208,7 @@ export default function ListsScreen() {
           <Field value={quantity} onChangeText={setQuantity} placeholder="How many" accessibilityLabel="How many" maxLength={30} onSubmitEditing={() => add()} />
         </View>
       </View>
-      <Button kind={toKeep && !name.trim() ? 'soft' : 'primary'} label="Add to list" busy={adding} onPress={() => add()} />
+      <Button kind={toKeep && !toBuy.length && !name.trim() ? 'soft' : 'primary'} label="Add to list" busy={adding} onPress={() => add()} />
 
       {ideas.length > 0 ? (
         <View style={{ gap: 8 }}>

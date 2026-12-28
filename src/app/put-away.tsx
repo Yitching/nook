@@ -10,6 +10,7 @@ import { DateField, FOOD_DATES } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
 import { AddBar, Button, Card, Divider, Message, Pill, Row, Screen, Toggle, Txt } from '../ui/kit';
 import { useDo } from '../ui/Toast';
+import { useDiscardGuard } from '../ui/useDiscardGuard';
 
 type Choice = { keep: boolean; locationId: string | null; dateText: string };
 
@@ -23,9 +24,11 @@ export default function PutAwayScreen() {
   const [choices, setChoices] = useState<Record<string, Choice>>(() =>
     Object.fromEntries(lines.map((l) => [l.id, { ...guessPlace(l.name, snapshot!.items, snapshot!.locations), dateText: '' }])),
   );
+  const [start] = useState(choices);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/lists'));
+  const { requestClose, leave, discardSheet } = useDiscardGuard(JSON.stringify(choices) !== JSON.stringify(start), close, 'What you’ve chosen here will be lost. Your shopping stays on the list.');
   if (!snapshot || !activeHome) return null;
 
   const homeId = activeHome.id;
@@ -59,7 +62,7 @@ export default function PutAwayScreen() {
       },
     );
     setBusy(false);
-    if (ok) close();
+    if (ok) leave();
   };
 
   if (!lines.length) {
@@ -74,7 +77,7 @@ export default function PutAwayScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Screen>
-        <FormHeader title="Put shopping away" onClose={close} />
+        <FormHeader title="Put shopping away" onClose={requestClose} />
         <Txt size={15} color={c.muted}>Switch off anything you don’t want in Stock.</Txt>
         <Card>
           {lines.map((l, i) => {
@@ -129,6 +132,7 @@ export default function PutAwayScreen() {
           })}
         </Card>
       </Screen>
+      {discardSheet}
       <AddBar label={kept.length ? `Add ${kept.length} ${kept.length === 1 ? 'item' : 'items'} to Stock` : 'Clear ticked'} busy={busy} bottom={14} onPress={save} />
     </View>
   );
