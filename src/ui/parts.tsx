@@ -20,12 +20,12 @@ export function HomeSwitcherPill() {
         style={StyleSheet.flatten([cardStyle(theme), { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, borderRadius: 22, flexShrink: 1, paddingLeft: 6, paddingRight: 14, alignSelf: 'flex-start' }])}
       >
         {fun ? (
-          <Mascot size={34} />
+          <View style={{ flexShrink: 0 }}><Mascot size={34} /></View>
         ) : (
           <View style={{ width: 6 }} />
         )}
         <Txt variant="heavy" size={15} numberOfLines={1} style={{ maxWidth: 220, flexShrink: 1 }}>{activeHome?.name ?? 'Home'}</Txt>
-        <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
+        <View style={{ flexShrink: 0 }}><Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} /></View>
       </Pressable>
     </Link>
   );
@@ -72,7 +72,7 @@ export function HomeLine({ detail }: { detail: string }) {
         {/* A long name is cut short here, never the detail. The list of homes has it in full. */}
         <Txt variant="heavy" size={15} color={c.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{activeHome?.name}</Txt>
         <Txt variant="heavy" size={15} color={c.muted} style={{ flexShrink: 0 }}>{`· ${detail}`}</Txt>
-        <Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} />
+        <View style={{ flexShrink: 0 }}><Icon name="chevronDown" size={16} color={c.muted} strokeWidth={2.4} /></View>
       </Pressable>
     </Link>
   );
