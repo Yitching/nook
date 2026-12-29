@@ -88,7 +88,7 @@ export default function UpkeepDoneScreen() {
           <View style={{ flex: 1 }}>
             <Txt variant="heavy" size={15}>Count it in Spending</Txt>
             <Txt size={13} color={c.muted}>
-              {counted ? `Shows under Bills${by && snapshot ? `, paid by ${personWho(snapshot, me, by)}` : ''}. Turn off if it’s already there as an expense.` : 'Only kept in this job’s history.'}
+              {counted ? `Shows under Bills${by && snapshot ? `, paid by ${personWho(snapshot, me, by)}` : ''}. Turn off if it’s already there as an expense.${snapshot?.splitCosts ? ' It isn’t split. To share it, turn this off and add it as an expense.' : ''}` : 'Only kept in this job’s history.'}
             </Txt>
           </View>
           <Toggle label="Count it in Spending" value={counted} onChange={setCounted} />

@@ -39,11 +39,12 @@ import { addDays, toDateOnly, today, type DateOnly } from '../../lib/dates';
 import { monthStart } from '../../lib/progress';
 import { randomInts } from '../../lib/random';
 import { dueDayFor, nextBillDue } from '../../lib/bills';
+import { balances, canPayBack, type SplitEntry } from '../../lib/split';
 import type { SavedRepeat } from '../../lib/repeat';
 import { changeRecord, readHistory, recordDone, removeRecord } from '../../lib/upkeepHistory';
 import { isFontKey } from '../../theme/fonts';
 import { isThemeKey } from '../../theme/tokens';
-import { FriendlyError, LIST_CHANGED, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
+import { FriendlyError, LIST_CHANGED, NOT_OWED, SETTLED, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
   Chore,
   ChoreCompletion,
@@ -67,6 +68,8 @@ import type {
   Expense,
   NewBill,
   NewExpense,
+  NewSettlement,
+  Settlement,
 } from '../types';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -117,6 +120,19 @@ function newInviteCode(): string {
 
 const dateOf = (v: unknown): DateOnly | null => (v instanceof Timestamp ? toDateOnly(v.toDate()) : null);
 
+function toExpense(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Expense {
+  const r = s.data();
+  return {
+    id: s.id, homeId, billId: r.billId ?? null, title: r.title, amountCents: r.amountCents, paidBy: r.paidBy, paidOn: r.paidOn,
+    splitWith: r.splitWith ?? null, settledBy: r.settledBy ?? null,
+  };
+}
+
+function toSettlement(s: QueryDocumentSnapshot<DocumentData>): Settlement {
+  const r = s.data();
+  return { id: s.id, from: r.from, to: r.to, amountCents: r.amountCents, paidOn: r.paidOn, settledBy: r.settledBy ?? null };
+}
+
 function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
   const r = s.data({ serverTimestamps: 'estimate' });
   return {
@@ -136,7 +152,7 @@ function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
   };
 }
 
-type HomeDoc = { name: string; memberIds: string[]; ownerIds: string[] };
+type HomeDoc = { name: string; memberIds: string[]; ownerIds: string[]; splitCosts?: boolean };
 
 export class FirebaseBackend implements Backend {
   readonly mode = 'firebase' as const;
@@ -387,6 +403,14 @@ export class FirebaseBackend implements Backend {
     });
   }
 
+  setSplitCosts(homeId: string, on: boolean) {
+    return this.wrap(async () => {
+      const home = await this.readHome(homeId);
+      if (!home.ownerIds.includes(this.me())) throw new FriendlyError('Only owners can change this.');
+      await updateDoc(this.home(homeId), { splitCosts: on });
+    });
+  }
+
   createInvite(homeId: string) {
     return this.wrap(async () => {
       const me = this.me();
@@ -449,13 +473,17 @@ export class FirebaseBackend implements Backend {
       upkeep: query(sub('upkeep'), orderBy('createdAt')),
       bills: query(sub('bills'), orderBy('createdAt')),
       expenses: query(sub('expenses'), where('paidOn', '>=', since)),
+      // Only split expenses have settledBy, so this is just the ones that still count.
+      openSplits: query(sub('expenses'), where('settledBy', '==', null)),
+      openPaybacks: query(sub('settlements'), where('settledBy', '==', null)),
+      recentPaybacks: query(sub('settlements'), where('paidOn', '>=', since)),
     };
   }
 
   loadHome(homeId: string): Promise<HomeSnapshot> {
     return this.wrap(async () => {
       const q = this.homeQueries(homeId);
-      const [home, members, locations, itemSnaps, chores, completions, listItems, upkeep, money] = await Promise.all([
+      const [home, members, locations, itemSnaps, chores, completions, listItems, upkeep, money, split] = await Promise.all([
         this.readHome(homeId),
         getDocs(q.members),
         getDocs(q.locations),
@@ -466,6 +494,10 @@ export class FirebaseBackend implements Backend {
         getDocs(q.upkeep),
         // The app can be newer than the published rules. Everything else should still work then.
         Promise.all([getDocs(q.bills), getDocs(q.expenses)]).catch((e) => {
+          if (e instanceof FirebaseError && e.code === 'permission-denied') return null;
+          throw e;
+        }),
+        Promise.all([getDocs(q.openSplits), getDocs(q.openPaybacks), getDocs(q.recentPaybacks)]).catch((e) => {
           if (e instanceof FirebaseError && e.code === 'permission-denied') return null;
           throw e;
         }),
@@ -546,10 +578,10 @@ export class FirebaseBackend implements Backend {
             dueDay: r.dueDay,
           };
         }),
-        expenses: (money?.[1].docs ?? []).map((e): Expense => {
-          const r = e.data();
-          return { id: e.id, homeId, billId: r.billId ?? null, title: r.title, amountCents: r.amountCents, paidBy: r.paidBy, paidOn: r.paidOn };
-        }),
+        expenses: (money?.[1].docs ?? []).map((e) => toExpense(homeId, e)),
+        splitCosts: split !== null && home.splitCosts === true,
+        openSplits: (split?.[0].docs ?? []).map((e) => toExpense(homeId, e)),
+        settlements: [...new Map([...(split?.[1].docs ?? []), ...(split?.[2].docs ?? [])].map((p) => [p.id, toSettlement(p)])).values()],
         billsReady: money !== null,
       };
     });
@@ -569,6 +601,8 @@ export class FirebaseBackend implements Backend {
       q.upkeep,
       q.bills,
       q.expenses,
+      q.openSplits,
+      q.openPaybacks,
     ];
     // Each listener reports the current state straight away; only later
     // reports are changes.
@@ -668,7 +702,7 @@ export class FirebaseBackend implements Backend {
     return this.wrap(async () => {
       const title = input.title.trim().slice(0, 80);
       if (!title) throw new FriendlyError('Give it a name.');
-      await addDoc(collection(this.db, 'homes', homeId, 'upkeep'), {
+      const added = await addDoc(collection(this.db, 'homes', homeId, 'upkeep'), {
         title,
         kind: input.kind,
         repeatEveryMonths: input.kind === 'task' ? input.repeatEveryMonths : null,
@@ -678,6 +712,7 @@ export class FirebaseBackend implements Backend {
         notes: input.notes?.trim().slice(0, 500) || null,
         createdAt: serverTimestamp(),
       });
+      return added.id;
     });
   }
 
@@ -753,11 +788,12 @@ export class FirebaseBackend implements Backend {
 
   addBill(homeId: string, input: NewBill) {
     return this.wrap(async () => {
-      await addDoc(collection(this.db, 'homes', homeId, 'bills'), {
+      const added = await addDoc(collection(this.db, 'homes', homeId, 'bills'), {
         ...this.billDetails(input),
         dueDay: dueDayFor(input.nextDue),
         createdAt: serverTimestamp(),
       });
+      return added.id;
     });
   }
 
@@ -790,6 +826,7 @@ export class FirebaseBackend implements Backend {
         if (due && due !== b.nextDue) throw new FriendlyError('Someone has just paid or changed this bill. Go back and check it.');
         tx.set(paidRef, {
           ...this.expenseDetails({ ...payment, title: b.title }),
+          ...(payment.splitWith ? { splitWith: payment.splitWith, settledBy: null } : null),
           billId,
           previousDue: b.nextDue,
           createdBy: this.me(),
@@ -804,14 +841,16 @@ export class FirebaseBackend implements Backend {
 
   addExpense(homeId: string, input: NewExpense) {
     return this.wrap(async () => {
-      await addDoc(collection(this.db, 'homes', homeId, 'expenses'), {
+      const added = await addDoc(collection(this.db, 'homes', homeId, 'expenses'), {
         ...this.expenseDetails(input),
+        ...(input.splitWith ? { splitWith: input.splitWith, settledBy: null } : null),
         billId: null,
         previousDue: null,
         createdBy: this.me(),
         createdAt: serverTimestamp(),
       });
       this.connections?.expensesChanged(homeId);
+      return added.id;
     });
   }
 
@@ -819,9 +858,50 @@ export class FirebaseBackend implements Backend {
     return this.wrap(async () => {
       const details = this.expenseDetails(input);
       const ref = doc(this.db, 'homes', homeId, 'expenses', expenseId);
-      if (!(await getDoc(ref)).exists()) throw new FriendlyError('That expense is gone.');
-      await updateDoc(ref, details);
+      await runTransaction(this.db, async (tx) => {
+        const was = (await tx.get(ref)).data();
+        if (!was) throw new FriendlyError('That expense is gone.');
+        if (was.settledBy) {
+          if (was.amountCents !== details.amountCents || was.paidBy !== details.paidBy) throw new FriendlyError(SETTLED);
+          tx.update(ref, details);
+        } else if (input.splitWith === undefined) tx.update(ref, details);
+        else tx.update(ref, { ...details, ...(input.splitWith ? { splitWith: input.splitWith, settledBy: null } : { splitWith: deleteField(), settledBy: deleteField() }) });
+      });
       this.connections?.expensesChanged(homeId);
+    });
+  }
+
+  settleUp(homeId: string, { from, to, amountCents, paidOn }: NewSettlement) {
+    return this.wrap(async () => {
+      const paybacks = collection(this.db, 'homes', homeId, 'settlements');
+      const ref = doc(paybacks);
+      const open = where('settledBy', '==', null);
+      const [e, p] = await Promise.all([getDocs(query(collection(this.db, 'homes', homeId, 'expenses'), open)), getDocs(query(paybacks, open))]);
+      const refs = [...e.docs, ...p.docs].map((d) => d.ref);
+      await runTransaction(this.db, async (tx) => {
+        // Too many to settle in one go still adds up; they just stay open.
+        const few = refs.length <= 450;
+        // Read again, so nothing changed a moment ago is settled at its old amount.
+        const now = few ? (await Promise.all(refs.map((r) => tx.get(r)))).filter((d) => d.exists() && d.data().settledBy === null) : [...e.docs, ...p.docs];
+        const split = now.filter((d) => d.ref.parent.id === 'expenses').map((d) => d.data() as SplitEntry);
+        const paid = now.filter((d) => d.ref.parent.id === 'settlements').map((d) => d.data() as NewSettlement);
+        if (!canPayBack(balances(split, paid), { from, to, amountCents })) throw new FriendlyError(NOT_OWED);
+        const square = few && balances(split, [...paid, { from, to, amountCents }]).size === 0;
+        if (square) for (const d of now) tx.update(d.ref, { settledBy: ref.id });
+        tx.set(ref, { from, to, amountCents, paidOn, settledBy: square ? ref.id : null, createdBy: this.me(), createdAt: serverTimestamp() });
+      });
+      return ref.id;
+    });
+  }
+
+  undoSettleUp(homeId: string, settlementId: string) {
+    return this.wrap(async () => {
+      const by = where('settledBy', '==', settlementId);
+      const [e, p] = await Promise.all(['expenses', 'settlements'].map((name) => getDocs(query(collection(this.db, 'homes', homeId, name), by))));
+      const batch = writeBatch(this.db);
+      for (const d of [...e.docs, ...p.docs]) if (d.id !== settlementId) batch.update(d.ref, { settledBy: null });
+      batch.delete(doc(this.db, 'homes', homeId, 'settlements', settlementId));
+      await batch.commit();
     });
   }
 
@@ -967,7 +1047,7 @@ export class FirebaseBackend implements Backend {
 
   addChore(homeId: string, input: NewChore) {
     return this.wrap(async () => {
-      await addDoc(collection(this.db, 'homes', homeId, 'chores'), {
+      const added = await addDoc(collection(this.db, 'homes', homeId, 'chores'), {
         title: input.title.trim().slice(0, 80),
         assigneeId: input.assigneeId,
         points: input.points,
@@ -975,6 +1055,7 @@ export class FirebaseBackend implements Backend {
         nextDue: input.nextDue ?? today(),
         createdAt: serverTimestamp(),
       });
+      return added.id;
     });
   }
 

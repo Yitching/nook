@@ -9,6 +9,7 @@ import { monthStart } from '../../lib/progress';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BillLine } from '../../ui/BillLine';
 import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { WhoOwes } from '../../ui/WhoOwes';
 import { Avatar, HomeLine, TabTitle } from '../../ui/parts';
 
 export default function BillsScreen() {
@@ -57,6 +58,8 @@ export default function BillsScreen() {
           )}
         </Card>
       </View>
+
+      <WhoOwes />
 
       <View style={{ gap: 8 }}>
         <SectionTitle right={<AddPill label="Add expense" onPress={() => router.push('/add-expense')} />}>Spending</SectionTitle>

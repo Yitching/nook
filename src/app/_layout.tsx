@@ -83,6 +83,8 @@ function Gate() {
         <Stack.Screen name="connected-apps" />
         <Stack.Screen name="add-bill" options={{ presentation: 'modal' }} />
         <Stack.Screen name="add-expense" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settle-up" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="all-homes" />
         <Stack.Screen name="homes" options={{ presentation: 'transparentModal', animation: 'fade' }} />
         <Stack.Screen name="appearance" />
       </Stack>

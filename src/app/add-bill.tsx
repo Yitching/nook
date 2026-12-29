@@ -7,6 +7,7 @@ import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { formatMoney, parseMoney } from '../lib/money';
 import { addGap, ALL_UNITS, daysAhead, gapToSave, savedGap, type Gap } from '../lib/repeat';
 import { useTheme } from '../theme/ThemeProvider';
+import { useAddingTo } from '../ui/AddingTo';
 import { DateField } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
 import { Button, Field, Message, Screen, Txt } from '../ui/kit';
@@ -47,6 +48,9 @@ export default function AddBillScreen() {
   const dateBad = dateText.trim() !== '' && !date;
   // Only a paid one-off has no date, so only that may stay empty.
   const dateMissing = !date && !(editing && editing.nextDue === null);
+  const { picker, toHome, switching, saved } = useAddingTo(!!editing);
+  // Someone who isn't in the home it's going into can't pay it.
+  const who = snapshot?.members.some((m) => m.userId === payer) ? payer : null;
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const amountField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -65,6 +69,7 @@ export default function AddBillScreen() {
     try {
       const result = await act(change);
       toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
+      saved();
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -77,13 +82,15 @@ export default function AddBillScreen() {
       (!title.trim() ? nameField : amountBad ? amountField : dateBad || dateMissing ? dateField : null)?.current?.focus();
       return;
     }
-    if (repeat === undefined) return;
+    if (repeat === undefined || switching) return;
     // A paid one-off that now repeats comes round again after one interval.
     const nextDue = date ?? (repeat ? addGap(today(), repeat) : null);
-    const details = { title, amountCents, payerId: payer, ...gapToSave(repeat), nextDue };
-    return run(
-      (b) => (editing ? b.updateBill(editing.homeId, editing.id, details) : b.addBill(activeHome!.id, details)),
-      `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, due ${formatShortDay(nextDue)}` : ''}.`,
+    const details = { title, amountCents, payerId: who, ...gapToSave(repeat), nextDue };
+    const homeId = activeHome!.id;
+    return run<string | void>(
+      (b) => (editing ? b.updateBill(editing.homeId, editing.id, details) : b.addBill(homeId, details)),
+      `${title.trim()} ${editing ? 'saved' : `added${toHome}`}${nextDue ? `, due ${formatShortDay(nextDue)}` : ''}.`,
+      editing ? undefined : (b, added) => b.deleteBill(homeId, added!),
     );
   };
 
@@ -98,17 +105,18 @@ export default function AddBillScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={editing ? 'Edit bill' : 'Add bill'} onClose={requestClose} />
+      {picker}
       <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What is it for?" value={title} onChangeText={setTitle} placeholder="Internet" maxLength={80} autoFocus={!editing} />
       <View style={{ gap: 6 }}>
         <Field label="Amount (leave empty if it varies)" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : null} />
       </View>
       <DateField fieldRef={dateField} problem={tried && dateMissing ? 'Add when it’s next due first.' : null} label="Next due" value={dateText} onChangeText={setDateText} bad={dateBad} />
       <RepeatPicker presets={REPEATS} units={ALL_UNITS} value={repeat} onChange={setRepeat} />
-      <PersonPicker label="Who pays it" value={payer} onChange={setPayer} anyone />
-      <Txt size={13} color={c.muted}>{`${payer ? 'They get' : 'Everyone gets'} the reminders, ${ahead === 0 ? 'when it’s due' : ahead === 1 ? 'from the day before' : `from ${ahead} days before`}.`}</Txt>
+      <PersonPicker label="Who pays it" value={who} onChange={setPayer} anyone />
+      <Txt size={13} color={c.muted}>{`${who ? 'They get' : 'Everyone gets'} the reminders, ${ahead === 0 ? 'when it’s due' : ahead === 1 ? 'from the day before' : `from ${ahead} days before`}.`}</Txt>
       {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
-      <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy} onPress={save} />
+      <Button label={editing ? 'Save changes' : 'Add bill'} busy={busy || switching} onPress={save} />
       {editing ? (
         <Button
           kind="danger"

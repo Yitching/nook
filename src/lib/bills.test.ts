@@ -46,7 +46,7 @@ describe('bills', () => {
     expect(soon.map((s) => [s.bill.id, s.days])).toEqual([['late', -2], ['week', 7]]);
   });
   it('adds up a month per person', () => {
-    const e = (paidBy: string, amountCents: number, paidOn: string): Expense => ({ id: paidOn + paidBy, homeId: 'h', billId: null, title: 'x', amountCents, paidBy, paidOn });
+    const e = (paidBy: string, amountCents: number, paidOn: string): Expense => ({ id: paidOn + paidBy, homeId: 'h', billId: null, title: 'x', amountCents, paidBy, paidOn, splitWith: null, settledBy: null });
     const m = monthSpending([e('a', 1000, '2026-12-01'), e('b', 2550, '2026-12-05'), e('a', 500, '2026-12-09'), e('a', 9900, '2026-11-30')], '2026-12');
     expect(m.total).toBe(4050);
     expect(m.people).toEqual([{ userId: 'b', cents: 2550 }, { userId: 'a', cents: 1500 }]);

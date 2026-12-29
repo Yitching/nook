@@ -3,12 +3,15 @@ import { addDays, addMonths, today, type DateOnly } from '../lib/dates';
 import { dueDayFor, nextBillDue } from '../lib/bills';
 import { changeRecord, readHistory, recordDone, removeRecord } from '../lib/upkeepHistory';
 import { monthStart } from '../lib/progress';
-import { FriendlyError, LIST_CHANGED, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
+import { balances, canPayBack } from '../lib/split';
+import { FriendlyError, LIST_CHANGED, NOT_OWED, SETTLED, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
 import type {
   Bill,
   Expense,
   NewBill,
   NewExpense,
+  NewSettlement,
+  Settlement,
   Chore,
   ChoreCompletion,
   HomeSnapshot,
@@ -53,7 +56,7 @@ type MembershipRow = {
 type DemoState = {
   signedIn: boolean;
   profiles: Record<string, Profile>;
-  homes: { id: string; name: string }[];
+  homes: { id: string; name: string; splitCosts?: boolean }[];
   memberships: MembershipRow[];
   invites: { code: string; homeId: string; expiresOn: DateOnly }[];
   locations: (Location & { homeId: string })[];
@@ -64,6 +67,8 @@ type DemoState = {
   upkeep: Upkeep[];
   bills: Bill[];
   expenses: (Expense & { previousDue: DateOnly | null })[];
+  /** Added later, so saved demo data may not have it. */
+  settlements?: (Settlement & { homeId: string })[];
 };
 
 let counter = 0;
@@ -184,6 +189,8 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     amountCents,
     paidBy,
     paidOn,
+    splitWith: null,
+    settledBy: null,
     previousDue: null,
   });
   const lastMonth = monthStart(addDays(month, -1));
@@ -406,6 +413,13 @@ export class DemoBackend implements Backend {
     });
   }
 
+  async setSplitCosts(homeId: string, on: boolean) {
+    await this.mutate((s) => {
+      if (this.requireMember(s, homeId).role !== 'owner') throw new FriendlyError('Only owners can change this.');
+      s.homes.find((h) => h.id === homeId)!.splitCosts = on;
+    });
+  }
+
   async createInvite(homeId: string) {
     return this.mutate((s) => {
       this.requireMember(s, homeId);
@@ -451,7 +465,10 @@ export class DemoBackend implements Backend {
       listItems: s.listItems.filter((l) => l.homeId === homeId && !l.removed).map(({ homeId: _h, removed: _r, ...l }) => l),
       upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u, history: readHistory(u.history, u.lastDone) })),
       bills: s.bills.filter((b) => b.homeId === homeId).map((b) => ({ ...b })),
-      expenses: s.expenses.filter((e) => e.homeId === homeId && e.paidOn >= since).map(({ previousDue: _p, ...e }) => e),
+      expenses: s.expenses.filter((e) => e.homeId === homeId && e.paidOn >= since).map(({ previousDue: _p, ...e }) => ({ ...e })),
+      splitCosts: !!s.homes.find((h) => h.id === homeId)?.splitCosts,
+      openSplits: s.expenses.filter((e) => e.homeId === homeId && e.splitWith && !e.settledBy).map(({ previousDue: _p, ...e }) => ({ ...e })),
+      settlements: (s.settlements ?? []).filter((p) => p.homeId === homeId && (!p.settledBy || p.paidOn >= since)).map(({ homeId: _h, ...p }) => p),
       billsReady: true,
     };
   }
@@ -516,12 +533,13 @@ export class DemoBackend implements Backend {
   }
 
   async addUpkeep(homeId: string, input: NewUpkeep) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
       const title = input.title.trim().slice(0, 80);
       if (!title) throw new FriendlyError('Give it a name.');
+      const id = newId('u');
       s.upkeep.push({
-        id: newId('u'),
+        id,
         homeId,
         title,
         kind: input.kind,
@@ -532,6 +550,7 @@ export class DemoBackend implements Backend {
         notes: input.notes?.trim() || null,
         history: [],
       });
+      return id;
     });
   }
 
@@ -602,11 +621,13 @@ export class DemoBackend implements Backend {
   }
 
   async addBill(homeId: string, input: NewBill) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
       const title = input.title.trim().slice(0, 80);
       if (!title) throw new FriendlyError('Give it a name.');
-      s.bills.push({ id: newId('b'), homeId, ...input, title, dueDay: dueDayFor(input.nextDue) });
+      const id = newId('b');
+      s.bills.push({ id, homeId, ...input, title, dueDay: dueDayFor(input.nextDue) });
+      return id;
     });
   }
 
@@ -632,16 +653,18 @@ export class DemoBackend implements Backend {
       if (!bill.nextDue) throw new FriendlyError('That bill is already paid.');
       if (due && due !== bill.nextDue) throw new FriendlyError('Someone has just paid or changed this bill. Go back and check it.');
       const id = newId('e');
-      s.expenses.push({ id, homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
+      s.expenses.push({ id, homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), splitWith: payment.splitWith ?? null, settledBy: null, previousDue: bill.nextDue });
       bill.nextDue = nextBillDue(bill.nextDue, bill, bill.dueDay);
       return id;
     });
   }
 
   async addExpense(homeId: string, input: NewExpense) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
-      s.expenses.push({ id: newId('e'), homeId, billId: null, ...this.expenseDetails(input), previousDue: null });
+      const id = newId('e');
+      s.expenses.push({ id, homeId, billId: null, ...this.expenseDetails(input), splitWith: input.splitWith ?? null, settledBy: null, previousDue: null });
+      return id;
     });
   }
 
@@ -650,7 +673,31 @@ export class DemoBackend implements Backend {
       this.requireMember(s, homeId);
       const expense = s.expenses.find((e) => e.id === expenseId && e.homeId === homeId);
       if (!expense) throw new FriendlyError('That expense is gone.');
-      Object.assign(expense, this.expenseDetails(input));
+      const details = this.expenseDetails(input);
+      if (expense.settledBy && (expense.amountCents !== details.amountCents || expense.paidBy !== details.paidBy)) throw new FriendlyError(SETTLED);
+      Object.assign(expense, details, input.splitWith === undefined || expense.settledBy ? null : { splitWith: input.splitWith, settledBy: null });
+    });
+  }
+
+  async settleUp(homeId: string, payback: NewSettlement) {
+    return this.mutate((s) => {
+      this.requireMember(s, homeId);
+      const all = (s.settlements ??= []);
+      const split = s.expenses.filter((e) => e.homeId === homeId && e.splitWith && !e.settledBy);
+      const paid = all.filter((p) => p.homeId === homeId && !p.settledBy);
+      if (!canPayBack(balances(split, paid), payback)) throw new FriendlyError(NOT_OWED);
+      const one = { id: newId('s'), homeId, ...payback, settledBy: null as string | null };
+      all.push(one);
+      if (balances(split, [...paid, one]).size === 0) for (const x of [...split, ...paid, one]) x.settledBy = one.id;
+      return one.id;
+    });
+  }
+
+  async undoSettleUp(homeId: string, settlementId: string) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.settlements = (s.settlements ?? []).filter((p) => p.id !== settlementId);
+      for (const x of [...s.expenses, ...s.settlements]) if (x.settledBy === settlementId) x.settledBy = null;
     });
   }
 
@@ -755,9 +802,11 @@ export class DemoBackend implements Backend {
   }
 
   async addChore(homeId: string, input: NewChore) {
-    await this.mutate((s) => {
+    return this.mutate((s) => {
       this.requireMember(s, homeId);
-      s.chores.push({ id: newId('c'), homeId, ...input, title: input.title.trim(), nextDue: input.nextDue ?? today() });
+      const id = newId('c');
+      s.chores.push({ id, homeId, ...input, title: input.title.trim(), nextDue: input.nextDue ?? today() });
+      return id;
     });
   }
 

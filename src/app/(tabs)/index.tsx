@@ -11,6 +11,7 @@ import { Icon, Mascot } from '../../ui/art';
 import { BillLine } from '../../ui/BillLine';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
+import { Elsewhere } from '../../ui/Elsewhere';
 import { HomeButton, HomeSwitcherPill, ItemRow } from '../../ui/parts';
 import { PointsCard } from '../../ui/Points';
 import { Hint } from '../../ui/Hint';
@@ -97,6 +98,8 @@ export default function TodayScreen() {
           </Txt>
         </View>
       )}
+
+      <Elsewhere />
 
       <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: width < 375 ? 4 : 6 }}>
         {ADD.filter((a) => a.href !== '/add-expense' || snapshot.billsReady).map((a) => (

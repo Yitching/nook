@@ -10,7 +10,7 @@ import { ChoreCalendar } from '../../ui/ChoreCalendar';
 import { ChoreHistory } from '../../ui/ChoreHistory';
 import { ChoreLine } from '../../ui/ChoreLine';
 import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
-import { TabTitle } from '../../ui/parts';
+import { HomeLine, TabTitle } from '../../ui/parts';
 import { ChoreChart } from '../../ui/Points';
 import { UpkeepLine } from '../../ui/UpkeepLine';
 import { useToggleChore } from '../../ui/useToggleChore';
@@ -26,6 +26,7 @@ export default function ChoresScreen() {
   if (!snapshot || !me) return null;
 
   const progress = homeProgress(snapshot, me, todayDate);
+  const left = due.filter((d) => !d.done).length;
   const dueIds = new Set(due.map((d) => d.chore.id));
   const upcoming = snapshot.chores
     .filter((ch) => !dueIds.has(ch.id) && ch.nextDue && ch.nextDue > todayDate)
@@ -38,7 +39,10 @@ export default function ChoresScreen() {
 
   return (
     <Screen>
-      <TabTitle>Chores</TabTitle>
+      <View style={{ gap: 2 }}>
+        <TabTitle>Chores</TabTitle>
+        <HomeLine detail={left ? `${left} due today` : 'nothing due today'} />
+      </View>
       <View role="group" accessibilityLabel="Show as" style={{ flexDirection: 'row', gap: 8 }}>
         <Pill compact label="List" selected={!calendar} onPress={() => setCalendar(false)} />
         <Pill compact label="Calendar" selected={calendar} onPress={() => setCalendar(true)} />

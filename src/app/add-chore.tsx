@@ -10,6 +10,7 @@ import { Button, Field, Message, Pill, Screen, Txt } from '../ui/kit';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
 import { useToast } from '../ui/Toast';
 import { FormHeader } from '../ui/FormHeader';
+import { useAddingTo } from '../ui/AddingTo';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
@@ -45,6 +46,9 @@ export default function AddChoreScreen() {
   const date = parseUserDate(dateText);
   // Only a finished one-off has no date, so only that may stay empty.
   const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
+  const { picker, toHome, switching, saved } = useAddingTo(!!editing);
+  // Someone who isn't in the home it's going into can't do it.
+  const who = snapshot?.members.some((m) => m.userId === assignee) ? assignee : null;
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const dateField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -61,6 +65,7 @@ export default function AddChoreScreen() {
     try {
       const result = await act(change);
       toast({ text: said, undo: undo && (() => act((b) => undo(b, result))) });
+      saved();
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -73,13 +78,15 @@ export default function AddChoreScreen() {
       (!title.trim() ? nameField : dateBad ? dateField : null)?.current?.focus();
       return;
     }
-    if (repeat === undefined) return;
-    const details = { title, assigneeId: assignee, points, repeatEveryDays: repeat?.n ?? null };
+    if (repeat === undefined || switching) return;
+    const details = { title, assigneeId: who, points, repeatEveryDays: repeat?.n ?? null };
     // A finished one-off that now repeats comes round again after one interval.
     const nextDue = date ?? (repeat ? addDays(today(), repeat.n) : null);
-    return run(
-      (b) => (editing ? b.updateChore(editing.homeId, editing.id, { ...details, nextDue }) : b.addChore(activeHome!.id, { ...details, nextDue })),
-      `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${editing ? 'next' : 'first'} due ${formatShortDay(nextDue)}` : ''}.`,
+    const homeId = activeHome!.id;
+    return run<string | void>(
+      (b) => (editing ? b.updateChore(editing.homeId, editing.id, { ...details, nextDue }) : b.addChore(homeId, { ...details, nextDue })),
+      `${title.trim()} ${editing ? 'saved' : `added${toHome}`}${nextDue ? `, ${editing ? 'next' : 'first'} due ${formatShortDay(nextDue)}` : ''}.`,
+      editing ? undefined : (b, added) => b.deleteChore(homeId, added!),
     );
   };
 
@@ -94,15 +101,16 @@ export default function AddChoreScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={editing ? 'Edit chore' : 'Add chore'} onClose={requestClose} />
+      {picker}
 
       <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What needs doing?" value={title} onChangeText={setTitle} placeholder="Take out the recycling" maxLength={80} autoFocus={!editing} />
 
       <View style={{ gap: 8 }}>
         <Txt variant="heavy" size={15}>Who does it</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill compact label="Anyone" selected={assignee === null} onPress={() => setAssignee(null)} />
+          <Pill compact label="Anyone" selected={who === null} onPress={() => setAssignee(null)} />
           {snapshot?.members.map((m) => (
-            <Pill key={m.userId} compact label={m.userId === me ? 'You' : m.displayName} selected={assignee === m.userId} onPress={() => setAssignee(m.userId)} />
+            <Pill key={m.userId} compact label={m.userId === me ? 'You' : m.displayName} selected={who === m.userId} onPress={() => setAssignee(m.userId)} />
           ))}
         </View>
       </View>
@@ -125,7 +133,7 @@ export default function AddChoreScreen() {
 
       {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
-      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy} onPress={save} />
+      <Button label={editing ? 'Save changes' : 'Add chore'} busy={busy || switching} onPress={save} />
       {editing ? (
         <Button
           kind="danger"

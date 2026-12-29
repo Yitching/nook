@@ -147,7 +147,24 @@ export type Expense = {
   amountCents: number;
   paidBy: string;
   paidOn: DateOnly;
+  /** Whose cost it is, in equal shares. null = not split. */
+  splitWith: string[] | null;
+  /** The payback that made everyone square again, after which it no longer counts. */
+  settledBy: string | null;
 };
+
+/** Money one person paid back to another. */
+export type Settlement = {
+  id: string;
+  from: string;
+  to: string;
+  amountCents: number;
+  paidOn: DateOnly;
+  /** The payback that made everyone square: often this one. */
+  settledBy: string | null;
+};
+
+export type NewSettlement = Omit<Settlement, 'id' | 'settledBy'>;
 
 /** Everything the screens need about one home. */
 export type HomeSnapshot = {
@@ -163,6 +180,12 @@ export type HomeSnapshot = {
   bills: Bill[];
   /** Since the start of last month. */
   expenses: Expense[];
+  /** Whether this home keeps track of who owes whom. Owners choose. */
+  splitCosts: boolean;
+  /** Split and not yet settled, however old. */
+  openSplits: Expense[];
+  /** Paybacks that still count, and any since the start of last month. */
+  settlements: Settlement[];
   /** False when the database's rules are older than bills, so they can't be read yet. */
   billsReady: boolean;
 };
@@ -217,6 +240,8 @@ export type NewExpense = {
   amountCents: number;
   paidBy: string;
   paidOn: DateOnly;
+  /** Left out: stays as it is. null: not split. */
+  splitWith?: string[] | null;
 };
 
 export type ReminderSettings = Partial<Pick<Member, 'notifyExpiry' | 'notifyChores' | 'notifyUpkeep' | 'notifyBills'>>;

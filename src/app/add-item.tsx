@@ -12,6 +12,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { Icon, Mascot } from '../ui/art';
 import { Button, Card, Field, Message, Pill, Screen, Toggle, Txt } from '../ui/kit';
 import { BarcodeScanner, canScanBarcodes } from '../ui/BarcodeScanner';
+import { useAddingTo } from '../ui/AddingTo';
 import { DateField, FOOD_DATES } from '../ui/DateField';
 import { SeparateRow } from '../ui/SeparateRow';
 import { FormHeader } from '../ui/FormHeader';
@@ -42,6 +43,11 @@ export default function AddItemScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { picker, toHome, switching, saved } = useAddingTo(!!editing);
+  // After changing home, the same kind of place there.
+  const [kind, setKind] = useState(snapshot?.locations.find((l) => l.id === locationId)?.kind);
+  const places = snapshot?.locations ?? [];
+  const inPlace = locationId === null || places.some((l) => l.id === locationId) ? locationId : (places.find((l) => l.kind === kind) ?? places[0])?.id ?? null;
   const expiryDate = parseUserDate(expiryText);
   const openedOn = opened ? parseUserDate(openedText, { past: true }) : null;
   const expiryBad = expiryText.trim() !== '' && !expiryDate;
@@ -79,12 +85,13 @@ export default function AddItemScreen() {
       if (!name.trim()) nameField.current?.focus();
       return;
     }
+    if (switching) return;
     setBusy(true);
     setError(null);
     try {
       // An unopened item can already know how long it lasts once open; keep that.
       const daysGoodAfterOpening = opened ? shelfLife : editing && !editing.openedOn ? editing.daysGoodAfterOpening : null;
-      const details = { name: read.name, ...(read.quantity !== (editing?.quantity ?? null) ? { quantity: read.quantity } : null), locationId, expiryDate, openedOn, daysGoodAfterOpening };
+      const details = { name: read.name, ...(read.quantity !== (editing?.quantity ?? null) ? { quantity: read.quantity } : null), locationId: inPlace, expiryDate, openedOn, daysGoodAfterOpening };
       await act(async (b) => {
         if (editing) await b.updateItem(editing.homeId, editing.id, details);
         else {
@@ -94,7 +101,8 @@ export default function AddItemScreen() {
       });
       if (barcode) await rememberProduct(barcode, read.name);
       const useBy = lastGoodDay({ expiryDate, openedOn, daysGoodAfterOpening });
-      toast({ text: `${read.name}${!editing && !apart && read.quantity ? ` (${read.quantity})` : ''} ${editing ? 'saved' : apart ? `added as ${several.count} items` : 'added'}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
+      toast({ text: `${read.name}${!editing && !apart && read.quantity ? ` (${read.quantity})` : ''} ${editing ? 'saved' : apart ? `added as ${several.count} items` : `added${toHome}`}${useBy ? `, use by ${formatShortDay(useBy)}` : ''}.` });
+      saved();
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -114,6 +122,7 @@ export default function AddItemScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Screen padBottom={24}>
       <FormHeader title={editing ? 'Edit item' : 'Add item'} onClose={requestClose} />
+        {picker}
 
         <View style={{ gap: 6 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 }}>
@@ -140,7 +149,7 @@ export default function AddItemScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {snapshot?.locations.map((l) => (
               <View key={l.id} style={width < 375 ? { flexGrow: 1, flexBasis: '45%' } : null}>
-                <Pill compact label={l.name} selected={locationId === l.id} onPress={() => setLocationId(l.id)} />
+                <Pill compact label={l.name} selected={inPlace === l.id} onPress={() => { setLocationId(l.id); setKind(l.kind); }} />
               </View>
             ))}
           </View>
@@ -229,7 +238,7 @@ export default function AddItemScreen() {
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14, backgroundColor: c.bg, borderTopWidth: Math.max(theme.shape.borderWidth, 1), borderTopColor: c.line }}>
         <Button
           label={editing ? 'Save changes' : `Add to ${activeHome?.name ?? 'home'}`}
-          busy={busy}
+          busy={busy || switching}
           onPress={save}
         />
       </View>

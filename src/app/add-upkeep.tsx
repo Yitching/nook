@@ -11,6 +11,7 @@ import { UPKEEP_TASK_WINDOW } from '../lib/upkeep';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
 import { useToast } from '../ui/Toast';
 import { FormHeader } from '../ui/FormHeader';
+import { useAddingTo } from '../ui/AddingTo';
 import { DateField } from '../ui/DateField';
 import { RepeatPicker } from '../ui/RepeatPicker';
 
@@ -43,6 +44,7 @@ export default function AddUpkeepScreen() {
   const warranty = kind === 'warranty';
   // Only a finished one-off has no date, so only that may stay empty.
   const dateBad = !date && (dateText.trim() !== '' || !editing || editing.nextDue !== null);
+  const { picker, toHome, switching, saved } = useAddingTo(!!editing);
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const dateField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -70,15 +72,17 @@ export default function AddUpkeepScreen() {
       return;
     }
     const gap = warranty ? null : repeat;
-    if (gap === undefined) return;
+    if (gap === undefined || switching) return;
     setBusy(true);
     setError(null);
     try {
       // A finished one-off that now repeats comes round again after one interval.
       const nextDue = date ?? (gap ? addGap(today(), gap) : null);
       const details = { title, kind, ...gapToSave(gap), nextDue, notes: notes || null };
-      await act((b) => (editing ? b.updateUpkeep(editing.homeId, editing.id, details) : b.addUpkeep(activeHome!.id, details)));
-      toast({ text: `${title.trim()} ${editing ? 'saved' : 'added'}${nextDue ? `, ${warranty ? 'ends' : 'due'} ${formatShortDay(nextDue)} ${nextDue.slice(0, 4)}` : ''}.` });
+      const homeId = activeHome!.id;
+      const added = await act<string | void>((b) => (editing ? b.updateUpkeep(editing.homeId, editing.id, details) : b.addUpkeep(homeId, details)));
+      toast({ undo: added ? () => act((b) => b.deleteUpkeep(homeId, added)) : undefined, text: `${title.trim()} ${editing ? 'saved' : `added${toHome}`}${nextDue ? `, ${warranty ? 'ends' : 'due'} ${formatShortDay(nextDue)} ${nextDue.slice(0, 4)}` : ''}.` });
+      saved();
       leave();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
@@ -97,6 +101,7 @@ export default function AddUpkeepScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={!editing ? 'Add upkeep' : warranty ? 'Edit warranty' : 'Edit job'} onClose={requestClose} />
+      {picker}
 
       {editing ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pill label="A job to repeat" selected={!warranty} onPress={() => switchKind('task')} />
@@ -137,7 +142,7 @@ export default function AddUpkeepScreen() {
 
       {error || tried && missing?.startsWith('Choose') ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error ?? missing}</Txt> : null}
       {discardSheet}
-      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy} onPress={save} />
+      <Button label={editing ? 'Save changes' : warranty ? 'Add warranty' : 'Add job'} busy={busy || switching} onPress={save} />
     </Screen>
   );
 }

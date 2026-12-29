@@ -141,6 +141,30 @@ export default function HomeSettingsScreen() {
         </Card>
       </View>
 
+      {snapshot.members.length > 1 && snapshot.billsReady && (owner || snapshot.splitCosts) ? (
+        <View style={{ gap: 8 }}>
+          <SectionTitle>Money</SectionTitle>
+          <Card>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Txt variant="heavy" size={15}>Who owes whom</Txt>
+                <Txt size={13} color={c.muted}>{owner ? 'Split expenses and bills between you, then settle up. This is for everyone in this home.' : 'On for everyone here. An owner can turn it off.'}</Txt>
+              </View>
+              {owner ? (
+                <Toggle
+                  label="Keep track of who owes whom"
+                  value={snapshot.splitCosts}
+                  onChange={(on) => run(async () => {
+                    await act((b) => b.setSplitCosts(activeHome.id, on));
+                    toast({ text: on ? 'On. You’ll see it under Bills.' : 'Off. Nothing is deleted, so you can turn it back on.' });
+                  })}
+                />
+              ) : <Chip label="On" tone="soft" />}
+            </Row>
+          </Card>
+        </View>
+      ) : null}
+
       <View style={{ gap: 8 }}>
         <SectionTitle>Just for you</SectionTitle>
         <Card>

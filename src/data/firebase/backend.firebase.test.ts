@@ -4,6 +4,7 @@ import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { balances, debts } from '../../lib/split';
 import { addDays, addMonths, today } from '../../lib/dates';
 import { FriendlyError } from '../backend';
 import { homeProgress, stockRows, todaysChores } from '../derive';
@@ -338,6 +339,53 @@ describe('Firebase backend', () => {
 
     await bob.backend.updateMyReminders(homeId, { notifyBills: false });
     expect((await bob.backend.loadHome(homeId)).members.map((m) => [m.userId, m.notifyBills]).sort()).toEqual([[aliceId, true], [bobId, false]].sort());
+  });
+
+  it('splits costs, and settles up once', async () => {
+    const a = alice.auth.currentUser!.uid;
+    const b = bob.auth.currentUser!.uid;
+    const both = [a, b].sort();
+    const owed = async () => { const s = await alice.backend.loadHome(homeId); return debts(balances(s.openSplits, s.settlements.filter((p) => !p.settledBy))); };
+    await expect(bob.backend.setSplitCosts(homeId, true)).rejects.toThrow('Only owners');
+    expect((await bob.backend.loadHome(homeId)).splitCosts).toBe(false);
+    await alice.backend.setSplitCosts(homeId, true);
+    expect((await bob.backend.loadHome(homeId)).splitCosts).toBe(true);
+
+    // Years old and still counting; and one that isn't split.
+    const old = await alice.backend.addExpense(homeId, { title: 'Sofa', amountCents: 100000, paidBy: a, paidOn: '2020-01-01', splitWith: both });
+    const lunch = await bob.backend.addExpense(homeId, { title: 'Lunch', amountCents: 3000, paidBy: b, paidOn: '2026-12-29', splitWith: both });
+    const alone = await bob.backend.addExpense(homeId, { title: 'Hat', amountCents: 2500, paidBy: b, paidOn: '2026-12-29', splitWith: null });
+    expect(await owed()).toEqual([{ from: b, to: a, cents: 48500 }]);
+
+    const part = await bob.backend.settleUp(homeId, { from: b, to: a, amountCents: 8500, paidOn: '2026-12-29' });
+    expect(await owed()).toEqual([{ from: b, to: a, cents: 40000 }]);
+
+    // Both record the same payback at once: only one counts, and it settles everything.
+    const last = { from: b, to: a, amountCents: 40000, paidOn: '2026-12-29' };
+    const tries = await Promise.allSettled([alice.backend.settleUp(homeId, last), bob.backend.settleUp(homeId, last)]);
+    expect(tries.map((t) => t.status).sort()).toEqual(['fulfilled', 'rejected']);
+    let snap = await alice.backend.loadHome(homeId);
+    expect(snap.openSplits).toEqual([]);
+    expect(snap.settlements.every((p) => p.settledBy)).toBe(true);
+    expect(await owed()).toEqual([]);
+
+    // What's settled keeps its amount, but its name can still be fixed.
+    const change = { title: 'Lunch out', amountCents: 3000, paidBy: b, paidOn: '2026-12-29' };
+    await expect(bob.backend.updateExpense(homeId, lunch, { ...change, amountCents: 9000 })).rejects.toThrow('settled up');
+    await bob.backend.updateExpense(homeId, lunch, { ...change, splitWith: null });
+    expect((await bob.backend.loadHome(homeId)).expenses.find((e) => e.id === lunch)).toMatchObject({ title: 'Lunch out', splitWith: both });
+
+    // Taking the payback out brings it all back.
+    const id = tries.flatMap((t) => (t.status === 'fulfilled' ? [t.value] : []))[0];
+    await alice.backend.undoSettleUp(homeId, id);
+    expect(await owed()).toEqual([{ from: b, to: a, cents: 40000 }]);
+    await alice.backend.updateExpense(homeId, old, { title: 'Sofa', amountCents: 100000, paidBy: a, paidOn: '2020-01-01', splitWith: null });
+    expect(await owed()).toEqual([{ from: a, to: b, cents: 10000 }]);
+    await alice.backend.undoSettleUp(homeId, part);
+    for (const e of [old, lunch, alone]) await alice.backend.deleteExpense(homeId, e);
+    snap = await alice.backend.loadHome(homeId);
+    expect([snap.openSplits, snap.settlements]).toEqual([[], []]);
+    await alice.backend.setSplitCosts(homeId, false);
   });
 
   it('repeats upkeep and bills in days', async () => {

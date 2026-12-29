@@ -118,7 +118,7 @@ service cloud.firestore {
         // Created together with your member doc, in one batch.
         && existsAfter(memberPath(h, me()));
 
-      allow update: if signedIn() && (rename() || join() || leave() || changeOwners() || removeSomeone());
+      allow update: if signedIn() && (rename() || splitting() || join() || leave() || changeOwners() || removeSomeone());
 
       allow delete: if false;
 
@@ -126,6 +126,13 @@ service cloud.firestore {
         return me() in resource.data.ownerIds
           && changed().hasOnly(['name'])
           && isName(data().name, 60);
+      }
+
+      // Whether this home keeps track of who owes whom.
+      function splitting() {
+        return me() in resource.data.ownerIds
+          && changed().hasOnly(['splitCosts'])
+          && data().splitCosts is bool;
       }
 
       // Adds only yourself, together with creating your member doc (whose
@@ -410,8 +417,18 @@ service cloud.firestore {
         allow delete: if isMember(h);
       }
 
+      // Whose cost it is, and the payback that settled it. Both or neither.
+      function validSplit(e) {
+        return (!('splitWith' in e) && !('settledBy' in e))
+          || (e.splitWith is list && e.splitWith.size() >= 1 && e.splitWith.size() <= 50
+            && 'settledBy' in e && isSettledBy(e.settledBy));
+      }
+      function isSettledBy(v) { return v == null || (v is string && v.size() <= 40); }
+      function isSettled() { return resource.data.get('settledBy', null) != null; }
+
       function validExpense(e) {
-        return e.keys().hasOnly(['billId', 'title', 'amountCents', 'paidBy', 'paidOn', 'previousDue', 'createdBy', 'createdAt'])
+        return e.keys().hasOnly(['billId', 'title', 'amountCents', 'paidBy', 'paidOn', 'previousDue', 'createdBy', 'createdAt', 'splitWith', 'settledBy'])
+          && validSplit(e)
           && e.keys().hasAll(['billId', 'title', 'amountCents', 'paidBy', 'paidOn', 'previousDue', 'createdBy', 'createdAt'])
           && (e.billId == null || e.billId is string)
           && isName(e.title, 80)
@@ -425,10 +442,30 @@ service cloud.firestore {
         allow read: if isMember(h);
         allow create: if isMember(h) && validExpense(data())
           && lives(data().paidBy)
+          && home(h).memberIds.hasAll(data().get('splitWith', []))
+          && data().get('settledBy', null) == null
           && data().createdBy == me() && data().createdAt == request.time;
         allow update: if isMember(h) && validExpense(data())
           && (!changed().hasAny(['paidBy']) || lives(data().paidBy))
+          && (!changed().hasAny(['splitWith']) || home(h).memberIds.hasAll(data().get('splitWith', [])))
+          // Once settled, what everyone owed for it is fixed.
+          && (!isSettled() || !changed().hasAny(['amountCents', 'paidBy', 'splitWith']))
           && !changed().hasAny(['billId', 'previousDue', 'createdBy', 'createdAt']);
+        allow delete: if isMember(h);
+      }
+
+      // Money paid back. It can be taken out again, but not changed. Either
+      // person may have left, so they only need to be two different people.
+      match /settlements/{id} {
+        allow read: if isMember(h);
+        allow create: if isMember(h)
+          && data().keys().hasOnly(['from', 'to', 'amountCents', 'paidOn', 'settledBy', 'createdBy', 'createdAt'])
+          && data().keys().hasAll(['from', 'to', 'amountCents', 'paidOn', 'settledBy', 'createdBy', 'createdAt'])
+          && data().from is string && data().to is string && data().from != data().to
+          && isAmount(data().amountCents) && isDate(data().paidOn)
+          && (data().settledBy == null || data().settledBy == id)
+          && data().createdBy == me() && data().createdAt == request.time;
+        allow update: if isMember(h) && changed().hasOnly(['settledBy']) && isSettledBy(data().settledBy);
         allow delete: if isMember(h);
       }
     }

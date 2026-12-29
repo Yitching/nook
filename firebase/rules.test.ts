@@ -368,6 +368,47 @@ describe('upkeep', () => {
   });
 });
 
+describe('who owes whom', () => {
+  const spend = (more: object = {}) => ({ billId: null, title: 'Rent', amountCents: 9000, paidBy: 'alice', paidOn: '2026-12-01', previousDue: null, createdBy: 'bob', createdAt: serverTimestamp(), splitWith: ['alice', 'bob'], settledBy: null, ...more });
+  const payback = (more: object = {}) => ({ from: 'bob', to: 'alice', amountCents: 4500, paidOn: '2026-12-02', settledBy: null, createdBy: 'bob', createdAt: serverTimestamp(), ...more });
+
+  it('only owners turn it on, and nothing else goes with it', async () => {
+    await assertFails(updateDoc(doc(bob(), 'homes/h1'), { splitCosts: true }));
+    await assertFails(updateDoc(doc(eve(), 'homes/h1'), { splitCosts: true }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1'), { splitCosts: 'yes' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1'), { splitCosts: true, memberIds: ['alice', 'bob', 'eve'] }));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1'), { splitCosts: true }));
+  });
+
+  it('splits only between people who live there, and what’s settled is fixed', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/expenses/s1'), spend()));
+    for (const bad of [{ splitWith: ['alice', 'eve'] }, { splitWith: [] }, { splitWith: 'bob' }, { settledBy: 'x' }, { settledBy: 5 }]) {
+      await assertFails(setDoc(doc(bob(), 'homes/h1/expenses/s2'), spend(bad)));
+    }
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { splitWith: ['bob', 'eve'] }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { settledBy: 7 }));
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { settledBy: 'p1' }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { amountCents: 1 }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { paidBy: 'bob' }));
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { splitWith: ['bob'] }));
+    await assertSucceeds(updateDoc(doc(bob(), 'homes/h1/expenses/s1'), { title: 'December rent' }));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/expenses/s1'), { settledBy: null }));
+  });
+
+  it('paybacks are between two people, and can’t be changed', async () => {
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/settlements/p1'), payback()));
+    for (const bad of [{ to: 'bob' }, { amountCents: 0 }, { amountCents: 1.5 }, { paidOn: 'today' }, { createdBy: 'alice' }, { settledBy: 'other' }, { note: 'x' }]) {
+      await assertFails(setDoc(doc(bob(), 'homes/h1/settlements/p2'), payback(bad)));
+    }
+    await assertFails(updateDoc(doc(bob(), 'homes/h1/settlements/p1'), { amountCents: 1 }));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/settlements/p1'), { settledBy: 'p1' }));
+    await assertFails(getDocs(collection(eve(), 'homes/h1/settlements')));
+    await assertFails(setDoc(doc(eve(), 'homes/h1/settlements/p3'), payback({ createdBy: 'eve' })));
+    await assertFails(deleteDoc(doc(eve(), 'homes/h1/settlements/p1')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'homes/h1/settlements/p1')));
+  });
+});
+
 describe('bills and expenses', () => {
   const bill = (over: Record<string, unknown> = {}) => ({
     title: 'Internet', amountCents: 4990, payerId: 'bob', repeatEveryMonths: 1, nextDue: '2027-01-10', dueDay: 10, createdAt: serverTimestamp(), ...over,

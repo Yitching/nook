@@ -5,6 +5,7 @@ import { createBackend } from './index';
 import type { HomeSnapshot, HomeSummary, Profile } from './types';
 
 const ACTIVE_HOME_KEY = 'nook-active-home';
+const OTHERS_KEPT = 5 * 60_000;
 
 export type NookStatus = 'loading' | 'signedOut' | 'noHomes' | 'ready' | 'error';
 
@@ -18,6 +19,14 @@ type NookContextValue = {
   activeHome: HomeSummary | null;
   snapshot: HomeSnapshot | null;
   setActiveHome(id: string): Promise<void>;
+  /** On the way to another home: nothing should be added until it's there. */
+  switching: boolean;
+  /** The homes you're in but not looking at, as they were a few minutes ago. */
+  otherHomes: Record<string, HomeSnapshot>;
+  /** Loads them again if that was a while ago, or always with `now`. */
+  refreshOthers(now?: boolean): Promise<void>;
+  /** While true, changes reload the other homes as well. */
+  keepOthersFresh(on: boolean): void;
   /** Reloads everything after a change elsewhere. */
   refresh(): Promise<void>;
   /** Runs a change against the backend, then reloads. Gives back what the change returned. */
@@ -37,7 +46,11 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
   const [homes, setHomes] = useState<HomeSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<HomeSnapshot | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [otherHomes, setOtherHomes] = useState<Record<string, HomeSnapshot>>({});
   const loadSeq = useRef(0);
+  const othersAt = useRef<{ key: string; time: number }>({ key: '', time: 0 });
+  const othersFresh = useRef(false);
 
   const load = useCallback(
     async (preferredHome?: string | null) => {
@@ -50,6 +63,9 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
           setProfile(null);
           setHomes([]);
           setSnapshot(null);
+          // The next person to sign in here mustn't see them.
+          setOtherHomes({});
+          othersAt.current = { key: '', time: 0 };
           setStatus('signedOut');
           return;
         }
@@ -108,21 +124,40 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
 
   const setActiveHome = useCallback(
     async (id: string) => {
-      await AsyncStorage.setItem(ACTIVE_HOME_KEY, id);
-      await load(id);
+      setSwitching(true);
+      try {
+        await AsyncStorage.setItem(ACTIVE_HOME_KEY, id);
+        await load(id);
+      } finally {
+        setSwitching(false);
+      }
     },
     [load],
   );
+
+  const refreshOthers = useCallback(
+    async (now = false) => {
+      const ids = homes.map((h) => h.id).filter((id) => id !== activeId);
+      const key = `${me} ${ids.join(' ')}`;
+      if (!now && othersAt.current.key === key && Date.now() - othersAt.current.time < OTHERS_KEPT) return;
+      othersAt.current = { key, time: Date.now() };
+      // One that can't be loaded is left out, rather than getting in the way.
+      const loaded = await Promise.all(ids.map((id) => backend.loadHome(id).then((s) => [id, s] as const, () => null)));
+      if (othersAt.current.key === key) setOtherHomes(Object.fromEntries(loaded.filter((l) => l !== null)));
+    },
+    [backend, homes, activeId, me],
+  );
+  const keepOthersFresh = useCallback((on: boolean) => { othersFresh.current = on; }, []);
 
   const refresh = useCallback(() => load(activeId), [load, activeId]);
 
   const act = useCallback(
     async <T,>(change: (b: Backend) => Promise<T>): Promise<T> => {
       const result = await change(backend);
-      await load(activeId);
+      await Promise.all([load(activeId), othersFresh.current ? refreshOthers(true) : null]);
       return result;
     },
-    [backend, load, activeId],
+    [backend, load, activeId, refreshOthers],
   );
 
   const updateProfile = useCallback(
@@ -144,11 +179,15 @@ export function NookProvider({ children, backend: given }: { children: ReactNode
       activeHome: homes.find((h) => h.id === activeId) ?? null,
       snapshot,
       setActiveHome,
+      switching,
+      otherHomes,
+      refreshOthers,
+      keepOthersFresh,
       refresh,
       act,
       updateProfile,
     }),
-    [backend, status, error, me, profile, homes, activeId, snapshot, setActiveHome, refresh, act, updateProfile],
+    [backend, status, error, me, profile, homes, activeId, snapshot, setActiveHome, switching, otherHomes, refreshOthers, keepOthersFresh, refresh, act, updateProfile],
   );
 
   return <NookContext.Provider value={value}>{children}</NookContext.Provider>;

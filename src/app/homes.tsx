@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { dueSummary, homeDue } from '../data/derive';
 import { useNook } from '../data/NookProvider';
 import { HomeForms } from '../screens/HomeSetup';
 import { useTheme } from '../theme/ThemeProvider';
@@ -10,12 +11,13 @@ import { Button, cardStyle, Txt } from '../ui/kit';
 import { useToast } from '../ui/Toast';
 
 export default function HomesSheet() {
-  const { homes, activeHome, setActiveHome } = useNook();
+  const { homes, activeHome, setActiveHome, snapshot, otherHomes, refreshOthers, me } = useNook();
   const { theme, fun } = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
   const [adding, setAdding] = useState(false);
   const toast = useToast();
+  useEffect(() => { void refreshOthers(); }, [refreshOthers]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -36,12 +38,14 @@ export default function HomesSheet() {
           <View style={{ gap: 12 }}>
             {homes.map((h, i) => {
               const current = h.id === activeHome?.id;
+              const s = current ? snapshot : otherHomes[h.id];
+              const due = homes.length > 1 && s && me ? dueSummary(homeDue(s, me)) ?? 'Nothing waiting for you' : null;
               return (
                 <Pressable
                   key={h.id}
                   accessibilityRole="button"
                   aria-current={current ? 'true' : undefined}
-                  accessibilityLabel={`${h.name}, ${h.memberNames.join(', ')}${current ? ', current home' : ''}`}
+                  accessibilityLabel={`${h.name}, ${h.memberNames.join(', ')}${due ? `. ${due}` : ''}${current ? ', current home' : ''}`}
                   onPress={async () => {
                     if (!current) {
                       await setActiveHome(h.id);
@@ -57,6 +61,7 @@ export default function HomesSheet() {
                   <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110, gap: 2 }}>
                     <Txt variant="head" size={18}>{h.name}</Txt>
                     <Txt variant="bold" size={13} color={c.muted}>{h.memberNames.join(', ')}</Txt>
+                    {due ? <Txt variant="bold" size={13} color={c.link}>{due}</Txt> : null}
                   </View>
                   {current ? (
                     <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
@@ -68,6 +73,7 @@ export default function HomesSheet() {
             })}
           </View>
 
+          {homes.length > 1 && !adding ? <Button kind="soft" label="See what’s due in all of them" onPress={() => router.replace('/all-homes')} /> : null}
           {adding ? (
             <HomeForms onDone={close} />
           ) : (

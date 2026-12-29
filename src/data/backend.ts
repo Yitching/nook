@@ -9,6 +9,7 @@ import type {
   NewBill,
   NewChore,
   NewExpense,
+  NewSettlement,
   NewItem,
   NewUpkeep,
   NewUpkeepRecord,
@@ -90,6 +91,8 @@ export interface Backend {
   joinHome(code: string): Promise<string>;
   leaveHome(homeId: string): Promise<void>;
   renameHome(homeId: string, name: string): Promise<void>;
+  /** Turns keeping track of who owes whom on or off, for everyone. Owners only. */
+  setSplitCosts(homeId: string, on: boolean): Promise<void>;
   createInvite(homeId: string): Promise<string>;
   updateMyReminders(homeId: string, patch: ReminderSettings): Promise<void>;
 
@@ -102,7 +105,8 @@ export interface Backend {
   deleteItem(homeId: string, itemId: string): Promise<void>;
   /** Puts back an item that was used up, binned or deleted, as it was. */
   restoreItem(homeId: string, item: Item): Promise<void>;
-  addChore(homeId: string, chore: NewChore): Promise<void>;
+  /** Returns the new chore's id. */
+  addChore(homeId: string, chore: NewChore): Promise<string>;
   updateChore(homeId: string, choreId: string, chore: ChoreEdit): Promise<void>;
   deleteChore(homeId: string, choreId: string): Promise<void>;
   /** Returns the completion's id, for uncompleteChore. */
@@ -121,7 +125,8 @@ export interface Backend {
   putAway(homeId: string, items: NewItem[], listItemIds: string[]): Promise<string[]>;
   undoPutAway(homeId: string, itemIds: string[], listItemIds: string[]): Promise<void>;
 
-  addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
+  /** Returns the new job's id. */
+  addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<string>;
   updateUpkeep(homeId: string, upkeepId: string, upkeep: NewUpkeep): Promise<void>;
   /** Marks a task done today and moves it to its next date. */
   completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord): Promise<void>;
@@ -131,17 +136,23 @@ export interface Backend {
   /** Puts a job or warranty back as it was, after it was marked done or removed. */
   restoreUpkeep(homeId: string, upkeep: Upkeep): Promise<void>;
 
-  addBill(homeId: string, bill: NewBill): Promise<void>;
+  /** Returns the new bill's id. */
+  addBill(homeId: string, bill: NewBill): Promise<string>;
   updateBill(homeId: string, billId: string, bill: NewBill): Promise<void>;
   /** Payments already recorded stay. */
   deleteBill(homeId: string, billId: string): Promise<void>;
   /** Records the payment and moves the bill to its next date. Returns the expense's id. */
   /** `due` is the date being paid for: if someone has just paid it, it isn't paid twice. */
   payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>, due?: DateOnly | null): Promise<string>;
-  addExpense(homeId: string, expense: NewExpense): Promise<void>;
+  /** Returns the new expense's id. */
+  addExpense(homeId: string, expense: NewExpense): Promise<string>;
   updateExpense(homeId: string, expenseId: string, expense: NewExpense): Promise<void>;
   /** Deleting a bill's latest payment makes the bill due again. */
   deleteExpense(homeId: string, expenseId: string): Promise<void>;
+  /** Records money paid back. If that makes everyone square, everything up to then is settled. Returns its id. */
+  settleUp(homeId: string, payback: NewSettlement): Promise<string>;
+  /** Takes a payback out again, and whatever it settled counts once more. */
+  undoSettleUp(homeId: string, settlementId: string): Promise<void>;
 
   /** Calls onChange when anything in the home changes, including on other devices. Returns an unsubscribe function. */
   watchHome(homeId: string, onChange: () => void): () => void;
@@ -150,4 +161,6 @@ export interface Backend {
 /** Errors meant to be shown to the person as they are. */
 export class FriendlyError extends Error {}
 
+export const SETTLED = 'This has been settled up. Remove the payback first, under Who owes whom.';
+export const NOT_OWED = 'That’s more than is owed now. Someone may have just recorded it, so go back and check.';
 export const LIST_CHANGED = 'Someone has just changed the shopping list. Go back and check it.';
