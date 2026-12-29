@@ -12,6 +12,7 @@ import { BillLine } from '../../ui/BillLine';
 import { ItemSheet } from '../../ui/ItemSheet';
 import { Card, Chip, Divider, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { Elsewhere } from '../../ui/Elsewhere';
+import { SinceLastLooked } from '../../ui/SinceLastLooked';
 import { HomeButton, HomeSwitcherPill, ItemRow } from '../../ui/parts';
 import { PointsCard } from '../../ui/Points';
 import { Hint } from '../../ui/Hint';
@@ -39,7 +40,7 @@ export default function TodayScreen() {
   const { big: tight, probe } = useBigText();
   const { width, height } = useWindowDimensions();
   const [picked, setPicked] = useState<StockRow | null>(null);
-  const { theme, fun } = useTheme();
+  const { theme, fun, scale } = useTheme();
   const c = theme.colors;
   const todayDate = today();
 
@@ -62,7 +63,7 @@ export default function TodayScreen() {
   return (
     <Screen>
       {probe}
-      <View style={{ flexDirection: 'row', flexWrap: width < 250 ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: width < 250 * scale ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <HomeSwitcherPill />
         <HomeButton />
       </View>
@@ -99,6 +100,7 @@ export default function TodayScreen() {
         </View>
       )}
 
+      <SinceLastLooked />
       <Elsewhere />
 
       <View role="group" accessibilityLabel="Add" style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: width < 375 ? 4 : 6 }}>

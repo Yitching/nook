@@ -8,7 +8,7 @@ import { formatMoney } from '../../lib/money';
 import { monthStart } from '../../lib/progress';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BillLine } from '../../ui/BillLine';
-import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
+import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, TextAction, Txt } from '../../ui/kit';
 import { WhoOwes } from '../../ui/WhoOwes';
 import { Avatar, HomeLine, TabTitle } from '../../ui/parts';
 
@@ -57,6 +57,7 @@ export default function BillsScreen() {
             ))
           )}
         </Card>
+        {bills.length ? <TextAction label="See them on the calendar" onPress={() => router.navigate('/chores?view=calendar')} /> : null}
       </View>
 
       <WhoOwes />

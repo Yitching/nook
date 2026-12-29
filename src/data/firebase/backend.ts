@@ -43,6 +43,7 @@ import { balances, canPayBack, type SplitEntry } from '../../lib/split';
 import type { SavedRepeat } from '../../lib/repeat';
 import { changeRecord, readHistory, recordDone, removeRecord } from '../../lib/upkeepHistory';
 import { isFontKey } from '../../theme/fonts';
+import { isTextSize } from '../../theme/textSize';
 import { isThemeKey } from '../../theme/tokens';
 import { FriendlyError, LIST_CHANGED, NOT_OWED, SETTLED, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
@@ -120,17 +121,23 @@ function newInviteCode(): string {
 
 const dateOf = (v: unknown): DateOnly | null => (v instanceof Timestamp ? toDateOnly(v.toDate()) : null);
 
+/** A saved time in milliseconds. Missing on anything saved before it was kept. */
+function ms(value: unknown): number | undefined {
+  return value instanceof Timestamp ? value.toMillis() : undefined;
+}
+
 function toExpense(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Expense {
   const r = s.data();
   return {
     id: s.id, homeId, billId: r.billId ?? null, title: r.title, amountCents: r.amountCents, paidBy: r.paidBy, paidOn: r.paidOn,
     splitWith: r.splitWith ?? null, settledBy: r.settledBy ?? null,
+    at: ms(r.createdAt), addedBy: r.createdBy,
   };
 }
 
 function toSettlement(s: QueryDocumentSnapshot<DocumentData>): Settlement {
   const r = s.data();
-  return { id: s.id, from: r.from, to: r.to, amountCents: r.amountCents, paidOn: r.paidOn, settledBy: r.settledBy ?? null };
+  return { id: s.id, from: r.from, to: r.to, amountCents: r.amountCents, paidOn: r.paidOn, settledBy: r.settledBy ?? null, at: ms(r.createdAt), addedBy: r.createdBy };
 }
 
 function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
@@ -149,6 +156,9 @@ function toItem(homeId: string, s: QueryDocumentSnapshot<DocumentData>): Item {
     status: r.status,
     finishedOn: dateOf(r.finishedAt),
     finishedBy: r.finishedBy ?? null,
+    at: ms(r.createdAt),
+    addedBy: r.createdBy,
+    finishedAt: ms(r.finishedAt),
   };
 }
 
@@ -258,6 +268,7 @@ export class FirebaseBackend implements Backend {
           theme: isThemeKey(r.theme) ? r.theme : 'minimal',
           funExtras: typeof r.funExtras === 'boolean' ? r.funExtras : null,
           font: isFontKey(r.font) ? r.font : null,
+          textSize: isTextSize(r.textSize) ? r.textSize : null,
         };
       }
       // First visit: start a profile from the account's name or email.
@@ -265,7 +276,7 @@ export class FirebaseBackend implements Backend {
       const fallback = (user?.displayName || user?.email?.split('@')[0] || 'Me').trim().slice(0, 40) || 'Me';
       const profile = { displayName: fallback, theme: 'minimal' as const, funExtras: null };
       await setDoc(ref, profile);
-      return { id, ...profile, font: null };
+      return { id, ...profile, font: null, textSize: null };
     });
   }
 
@@ -278,6 +289,7 @@ export class FirebaseBackend implements Backend {
         theme: patch.theme ?? current.theme,
         funExtras: patch.funExtras !== undefined ? patch.funExtras : current.funExtras,
         font: patch.font !== undefined ? patch.font : current.font,
+        textSize: patch.textSize !== undefined ? patch.textSize : current.textSize,
       };
       if (!next.displayName) throw new FriendlyError('Your name can’t be empty.');
       const batch = writeBatch(this.db);
@@ -536,7 +548,7 @@ export class FirebaseBackend implements Backend {
         }),
         completions: completions.docs.map((c): ChoreCompletion => {
           const r = c.data();
-          return { id: c.id, choreId: r.choreId, userId: r.userId, points: r.points, completedOn: r.completedOn };
+          return { id: c.id, choreId: r.choreId, userId: r.userId, points: r.points, completedOn: r.completedOn, at: ms(r.createdAt) };
         }),
         listItems: listItems.docs.filter((l) => !l.data({ serverTimestamps: 'estimate' }).removedAt).map((l): ListItem => {
           const r = l.data();
@@ -547,6 +559,8 @@ export class FirebaseBackend implements Backend {
             checked: r.checked === true,
             addedBy: r.addedBy,
             checkedBy: r.checkedBy ?? null,
+            at: ms(r.addedAt),
+            checkedAt: ms(r.checkedAt),
           };
         }),
         upkeep: upkeep.docs.map((u): Upkeep => {
@@ -748,7 +762,7 @@ export class FirebaseBackend implements Backend {
 
   completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord) {
     const id = doc(collection(this.db, 'homes', homeId, 'upkeep')).id;
-    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, id, record));
+    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, id, record, Date.now()));
   }
 
   updateUpkeepRecord(homeId: string, upkeepId: string, recordId: string, record: NewUpkeepRecord) {

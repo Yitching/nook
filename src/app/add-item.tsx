@@ -22,7 +22,7 @@ import { useToast } from '../ui/Toast';
 /** Adds an item, or edits one when opened with ?id=. */
 export default function AddItemScreen() {
   const { snapshot, activeHome, act } = useNook();
-  const { theme, fun } = useTheme();
+  const { theme, fun, scale } = useTheme();
   const { width } = useWindowDimensions();
   const c = theme.colors;
   const { id, place } = useLocalSearchParams<{ id?: string; place?: string }>();
@@ -129,7 +129,7 @@ export default function AddItemScreen() {
             <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 170 }}>
               <Field ref={nameField} label="Name" value={name} onChangeText={(v) => { setName(v); setError(null); }} error={error === 'Type a name first.' ? error : null} placeholder="Sunscreen SPF 50" maxLength={80} autoFocus={!editing} />
             </View>
-            <View style={{ width: 96 }}>
+            <View style={{ width: Math.round(96 * scale) }}>
               <Field label="How many" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} maxLength={30} />
             </View>
           </View>

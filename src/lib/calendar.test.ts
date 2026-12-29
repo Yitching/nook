@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Chore, Upkeep } from '../data/types';
+import type { Bill, Chore, Upkeep } from '../data/types';
 import { monthDone, monthEntries } from './calendar';
 
 const TODAY = '2026-12-10';
@@ -25,6 +25,19 @@ test('shows a warranty on the day it ends, once, and skips finished one-offs', (
   expect(days([chore('gone', null, null)], upkeep, TODAY)).toEqual(['12-05 fridge']);
 });
 
+test('puts bills on the day they are due, and keeps to it when one is late', () => {
+  const bill = (id: string, nextDue: string | null, over: Partial<Bill> = {}): Bill => ({ id, homeId: 'h', title: id, amountCents: 100, payerId: null, repeatEveryMonths: 1, nextDue, dueDay: Number(nextDue?.slice(8) ?? 1), ...over });
+  const at = (b: Bill, month: string) => [...monthEntries([], [], month, TODAY, [b])].flatMap(([d, l]) => l.map((e) => `${d.slice(5)}${e.expected ? '?' : ''}`)).sort();
+  expect(at(bill('rent', '2026-12-31'), TODAY)).toEqual(['12-31']);
+  expect(at(bill('rent', '2026-12-31'), '2027-02-01')).toEqual(['02-28?']);
+  expect(at(bill('rent', '2026-12-31'), '2027-03-01')).toEqual(['03-31?']);
+  // Overdue since the 5th: still to pay today, and next month's is on the 5th.
+  expect(at(bill('late', '2026-12-05'), TODAY)).toEqual(['12-10']);
+  expect(at(bill('late', '2026-12-05'), '2027-01-01')).toEqual(['01-05?']);
+  expect(at(bill('milk', '2026-12-20', { repeatEveryMonths: null, repeatEveryDays: 7 }), TODAY)).toEqual(['12-20', '12-27?']);
+  expect(at(bill('paid', null), TODAY)).toEqual([]);
+});
+
 test('knows what comes round every day', () => {
   const entries = [...monthEntries([chore('dishes', TODAY, 1)], [], TODAY, TODAY).values()].flat();
   expect(entries).toHaveLength(22);
@@ -35,6 +48,7 @@ test('shows who did what on days gone by', () => {
   const days = monthDone({
     completions: [{ id: 'c1', choreId: 'mop', userId: 'jo', points: 5, completedOn: '2026-12-28' }, { id: 'c2', choreId: 'mop', userId: 'jo', points: 5, completedOn: '2026-11-28' }],
     upkeep: [{ id: 'u1', history: [{ id: 'r1', doneOn: '2026-12-28', by: 'ray', costCents: null, note: null }] }] as never,
+    expenses: [],
   }, '2026-12-01');
   expect([...days.keys()]).toEqual(['2026-12-28']);
   expect(days.get('2026-12-28')!.map((d) => [d.kind, d.by, d.recordId])).toEqual([['chore', 'jo', undefined], ['upkeep', 'ray', 'r1']]);

@@ -4,6 +4,7 @@ import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { latest, newsSince } from '../../lib/news';
 import { balances, debts } from '../../lib/split';
 import { addDays, addMonths, today } from '../../lib/dates';
 import { FriendlyError } from '../backend';
@@ -131,7 +132,8 @@ describe('Firebase backend', () => {
     await bob.backend.updateProfile({ theme: 'soda', funExtras: true, displayName: 'Bobby' });
     expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', funExtras: true, displayName: 'Bobby', font: null });
     await bob.backend.updateProfile({ font: 'classic' });
-    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', font: 'classic' });
+    await bob.backend.updateProfile({ textSize: 'large' });
+    expect(await bob.backend.getProfile()).toMatchObject({ theme: 'soda', font: 'classic', textSize: 'large' });
     const members = (await alice.backend.loadHome(homeId)).members.map((m) => m.displayName);
     expect(members).toEqual(['Alice', 'Bobby']);
   });
@@ -339,6 +341,22 @@ describe('Firebase backend', () => {
 
     await bob.backend.updateMyReminders(homeId, { notifyBills: false });
     expect((await bob.backend.loadHome(homeId)).members.map((m) => [m.userId, m.notifyBills]).sort()).toEqual([[aliceId, true], [bobId, false]].sort());
+  });
+
+  it('says what the others did since you last looked', async () => {
+    const a = alice.auth.currentUser!.uid;
+    const b = bob.auth.currentUser!.uid;
+    const since = latest(await alice.backend.loadHome(homeId), Date.now()) || 1;
+    const chore = await bob.backend.addChore(homeId, { title: 'Mop', assigneeId: null, points: 5, repeatEveryDays: 7 });
+    await bob.backend.completeChore(homeId, chore);
+    const spent = await bob.backend.addExpense(homeId, { title: 'Rice', amountCents: 900, paidBy: b, paidOn: '2026-12-29' });
+    const own = await alice.backend.addExpense(homeId, { title: 'Oil', amountCents: 500, paidBy: a, paidOn: '2026-12-29' });
+    const snap = await alice.backend.loadHome(homeId);
+    expect(newsSince(snap, a, since).map((n) => `${n.kind} ${n.what}`).sort()).toEqual(['chore Mop', 'spent Rice']);
+    expect(newsSince(snap, a, latest(snap, Date.now()))).toEqual([]);
+    expect(newsSince(snap, b, since).map((n) => n.what)).toEqual(['Oil']);
+    for (const e of [spent, own]) await alice.backend.deleteExpense(homeId, e);
+    await alice.backend.deleteChore(homeId, chore);
   });
 
   it('splits costs, and settles up once', async () => {

@@ -112,6 +112,11 @@ describe('profiles', () => {
     for (const font of ['clean', 'classic', 'easy', 'rounded', null]) await assertSucceeds(setDoc(doc(bob(), 'users/bob'), { ...bobs, font }));
     for (const font of ['comic', 1, '']) await assertFails(setDoc(doc(bob(), 'users/bob'), { ...bobs, font }));
   });
+  it('you can choose bigger words', async () => {
+    const bobs = { displayName: 'Bob', theme: 'soda', funExtras: null, font: null };
+    for (const textSize of ['large', 'xlarge', null]) await assertSucceeds(setDoc(doc(bob(), 'users/bob'), { ...bobs, textSize }));
+    for (const textSize of ['huge', 2, '']) await assertFails(setDoc(doc(bob(), 'users/bob'), { ...bobs, textSize }));
+  });
   it('rejects unknown themes and extra fields', async () => {
     await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'neon', funExtras: null }));
     await assertFails(setDoc(doc(bob(), 'users/bob'), { displayName: 'Bob', theme: 'soda', funExtras: null, admin: true }));

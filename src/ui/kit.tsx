@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
+import { scaled } from '../theme/textSize';
 import { Icon } from './art';
 import type { Theme } from '../theme/tokens';
 
@@ -25,10 +26,12 @@ export function Txt({
   variant = 'body',
   size = 15,
   color,
+  fixed,
   style,
   ...rest
-}: TextProps & { variant?: Variant; size?: number; color?: string }) {
-  const { theme } = useTheme();
+}: TextProps & { variant?: Variant; size?: number; color?: string; /** Stays this size, for a letter or number drawn inside a shape. */ fixed?: boolean }) {
+  const { theme, scale } = useTheme();
+  const px = fixed ? size : scaled(size, scale);
   const family =
     variant === 'head' ? theme.fonts.head
     : variant === 'heavy' ? theme.fonts.bodyHeavy
@@ -38,7 +41,7 @@ export function Txt({
     <Text
       {...rest}
       style={[
-        { fontFamily: family, fontSize: size, color: color ?? theme.colors.ink, lineHeight: Math.round(size * (variant === 'head' ? 1.18 : 1.35)) },
+        { fontFamily: family, fontSize: px, color: color ?? theme.colors.ink, lineHeight: Math.round(px * (variant === 'head' ? 1.18 : 1.35)) },
         style,
       ]}
     />
@@ -227,7 +230,7 @@ export function Button({
 
 /** Something to type in. `error` shows underneath and is read out with it. */
 export function Field(props: TextInputProps & { label?: string; error?: string | null; style?: StyleProp<TextStyle>; ref?: Ref<ComponentRef<typeof TextInput>> }) {
-  const { theme } = useTheme();
+  const { theme, scale } = useTheme();
   const c = theme.colors;
   const { label, error, style, ...rest } = props;
   const errorId = useId();
@@ -247,7 +250,7 @@ export function Field(props: TextInputProps & { label?: string; error?: string |
           backgroundColor: c.surface,
           color: c.ink,
           fontFamily: theme.fonts.bodyBold,
-          fontSize: 16,
+          fontSize: scaled(16, scale),
           ...(rest.multiline ? { paddingTop: 12, paddingBottom: 12, minHeight: 84 } : null),
         },
         style,

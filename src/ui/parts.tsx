@@ -115,7 +115,7 @@ export function Avatar({ name, index, size = 34 }: { name: string; index: number
         borderWidth: theme.shape.borderWidth >= 2 ? 2 : 0, borderColor: c.line,
       }}
     >
-      <Txt variant="heavy" size={Math.round(size * 0.38)} color={ink}>{name.slice(0, 1).toUpperCase()}</Txt>
+      <Txt fixed variant="heavy" size={Math.round(size * 0.38)} color={ink}>{name.slice(0, 1).toUpperCase()}</Txt>
     </View>
   );
 }

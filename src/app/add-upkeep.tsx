@@ -103,7 +103,7 @@ export default function AddUpkeepScreen() {
       <FormHeader title={!editing ? 'Add upkeep' : warranty ? 'Edit warranty' : 'Edit job'} onClose={requestClose} />
       {picker}
 
-      {editing ? null : <View style={{ flexDirection: 'row', gap: 8 }}>
+      {editing ? null : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Pill label="A job to repeat" selected={!warranty} onPress={() => switchKind('task')} />
         <Pill label="A warranty" selected={warranty} onPress={() => switchKind('warranty')} />
       </View>}

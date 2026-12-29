@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { FONT_KEYS, FONTS } from '../theme/fonts';
 import { useLettering, useTheme } from '../theme/ThemeProvider';
+import { scaled, TEXT_SIZES, textScale } from '../theme/textSize';
 import { THEMES, type Theme, type ThemeKey } from '../theme/tokens';
 import { DoorwayMark, FoodFace, Icon, Mascot } from '../ui/art';
 import { Button, Card, Chip, Divider, Row, Screen, SectionTitle, Toggle, Txt } from '../ui/kit';
@@ -12,7 +13,7 @@ const MORE: ThemeKey[] = ['bubblegum', 'matcha', 'midnight'];
 
 export default function AppearanceScreen() {
   const { profile, updateProfile } = useNook();
-  const { theme, fun } = useTheme();
+  const { theme, fun, scale } = useTheme();
   // So each choice below is shown in its own lettering.
   useLettering(...FONT_KEYS);
   const c = theme.colors;
@@ -59,7 +60,31 @@ export default function AppearanceScreen() {
         </Card>
       </View>
 
-      <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Text size">
+        <SectionTitle>Text size</SectionTitle>
+        <Card>
+          {[null, ...TEXT_SIZES].map((k, i) => {
+            const on = (profile.textSize ?? null) === k;
+            const name = k === null ? 'Normal' : k === 'large' ? 'Large' : 'Extra large';
+            return (
+              <View key={k ?? 'normal'}>
+                {i > 0 ? <Divider /> : null}
+                <Pressable accessibilityRole="radio" aria-checked={on} accessibilityLabel={name} onPress={() => updateProfile({ textSize: k })}>
+                  <Row style={{ minHeight: 50 }}>
+                    {/* Each one is shown at its own size. */}
+                    <Txt fixed variant="heavy" size={scaled(16, textScale(k))} style={{ flex: 1 }}>{name}</Txt>
+                    <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2.5, borderColor: on ? c.primary : c.control, alignItems: 'center', justifyContent: 'center' }}>
+                      {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
+                    </View>
+                  </Row>
+                </Pressable>
+              </View>
+            );
+          })}
+        </Card>
+      </View>
+
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Theme">
         <SectionTitle>Theme</SectionTitle>
         {FAVOURITES.map((k) => (
           <ThemeOption key={k} option={profile.font ? { ...THEMES[k], fonts: theme.fonts } : THEMES[k]} selected={profile.theme === k} accent={c.primary} onPress={() => pick(k)} />
@@ -82,8 +107,8 @@ export default function AppearanceScreen() {
                 <Pressable accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${name}. ${about}`} onPress={() => updateProfile({ font: k })}>
                   <Row>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontFamily: fonts.head, fontSize: 18, lineHeight: 24, color: c.ink }}>{name}</Text>
-                      <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: c.muted }}>{about}</Text>
+                      <Text style={{ fontFamily: fonts.head, fontSize: scaled(18, scale), lineHeight: scaled(24, scale), color: c.ink }}>{name}</Text>
+                      <Text style={{ fontFamily: fonts.body, fontSize: scaled(14, scale), lineHeight: scaled(19, scale), color: c.muted }}>{about}</Text>
                     </View>
                     <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2.5, borderColor: on ? c.primary : c.control, alignItems: 'center', justifyContent: 'center' }}>
                       {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
@@ -120,6 +145,7 @@ export default function AppearanceScreen() {
 
 /** Each option is drawn in its own theme, so you can see it before picking it. */
 function ThemeOption({ option, selected, accent, onPress }: { option: Theme; selected: boolean; accent: string; onPress(): void }) {
+  const { scale } = useTheme();
   const o = option.colors;
   const sticker = option.shape.borderWidth >= 2;
   return (
@@ -146,8 +172,8 @@ function ThemeOption({ option, selected, accent, onPress }: { option: Theme; sel
         )}
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: option.fonts.head, fontSize: 17, color: o.ink }}>{option.name}</Text>
-        <Text style={{ fontFamily: option.fonts.body, fontSize: 13, color: o.muted }}>{option.tagline}</Text>
+        <Text style={{ fontFamily: option.fonts.head, fontSize: scaled(17, scale), color: o.ink }}>{option.name}</Text>
+        <Text style={{ fontFamily: option.fonts.body, fontSize: scaled(13, scale), color: o.muted }}>{option.tagline}</Text>
       </View>
       <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2.5, borderColor: selected ? accent : o.muted, alignItems: 'center', justifyContent: 'center' }}>
         {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: accent }} /> : null}

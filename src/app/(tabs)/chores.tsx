@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { homeProgress, personWho, todaysChores } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
@@ -17,7 +17,9 @@ import { useToggleChore } from '../../ui/useToggleChore';
 
 export default function ChoresScreen() {
   const { snapshot, me } = useNook();
-  const [calendar, setCalendar] = useState(false);
+  // In the address, so Bills can open the calendar.
+  const calendar = useLocalSearchParams<{ view?: string }>().view === 'calendar';
+  const setCalendar = (on: boolean) => router.setParams({ view: on ? 'calendar' : undefined });
   const toggleChore = useToggleChore();
   const { theme, fun } = useTheme();
   const c = theme.colors;

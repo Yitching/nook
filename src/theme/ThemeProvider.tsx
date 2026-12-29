@@ -14,6 +14,7 @@ import { loadAsync } from 'expo-font';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNook } from '../data/NookProvider';
 import { FONTS, type FontKey } from './fonts';
+import { textScale } from './textSize';
 import { resolveFun, THEMES, type Theme, type ThemeKey } from './tokens';
 
 export const FONT_MAP = {
@@ -54,9 +55,9 @@ export function useLettering(...keys: (FontKey | null)[]): boolean {
   return ready === wanted;
 }
 
-type ThemeValue = { theme: Theme; fun: boolean };
+type ThemeValue = { theme: Theme; fun: boolean; /** How much bigger this person wants words. */ scale: number };
 
-const ThemeContext = createContext<ThemeValue>({ theme: THEMES.minimal, fun: false });
+const ThemeContext = createContext<ThemeValue>({ theme: THEMES.minimal, fun: false, scale: 1 });
 
 /** Follows the signed-in person's saved look; `override` previews another one. */
 export function ThemeProvider({
@@ -70,12 +71,13 @@ export function ThemeProvider({
   const key = override?.theme ?? profile?.theme ?? 'minimal';
   const funExtras = override ? override.funExtras : profile?.funExtras;
   const font = profile?.font ?? null;
+  const scale = textScale(profile?.textSize);
   const lettered = useLettering(font);
   const value = useMemo(() => {
     // The theme's own lettering stands in until the chosen one arrives.
     const theme = font && lettered ? { ...THEMES[key], fonts: FONTS[font].fonts } : THEMES[key];
-    return { theme, fun: resolveFun(theme, funExtras) };
-  }, [key, funExtras, font, lettered]);
+    return { theme, fun: resolveFun(theme, funExtras), scale };
+  }, [key, funExtras, font, lettered, scale]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

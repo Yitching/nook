@@ -28,7 +28,7 @@ export default function AddBillScreen() {
   const { snapshot, me, activeHome, act } = useNook();
   const { theme } = useTheme();
   const c = theme.colors;
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date: onDate } = useLocalSearchParams<{ id?: string; date?: string }>();
   const [editing] = useState(() => snapshot?.bills.find((b) => b.id === id) ?? null);
   const [title, setTitle] = useState(editing?.title ?? '');
   const [amount, setAmount] = useState(editing?.amountCents ? formatMoney(editing.amountCents) : '');
@@ -37,7 +37,7 @@ export default function AddBillScreen() {
     editing ? (snapshot?.members.some((m) => m.userId === editing.payerId) ? editing.payerId : null) : me,
   );
   const [repeat, setRepeat] = useState<Gap | null | undefined>(editing ? savedGap(editing) : { n: 1, in: 'months' });
-  const [dateText, setDateText] = useState(editing?.nextDue ? formatDay(editing.nextDue) : '');
+  const [dateText, setDateText] = useState(editing?.nextDue ? formatDay(editing.nextDue) : !editing && parseUserDate(onDate ?? '') ? formatDay(parseUserDate(onDate ?? '')!) : '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

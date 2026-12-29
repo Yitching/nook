@@ -51,12 +51,13 @@ service cloud.firestore {
     // ---- profiles ----------------------------------------------------------
 
     function validProfile(p) {
-      return p.keys().hasOnly(['displayName', 'theme', 'funExtras', 'font'])
+      return p.keys().hasOnly(['displayName', 'theme', 'funExtras', 'font', 'textSize'])
         && p.keys().hasAll(['displayName', 'theme', 'funExtras'])
         && isName(p.displayName, 40)
         && p.theme in ['minimal', 'sunny', 'soda', 'bubblegum', 'matcha', 'midnight']
         && (p.funExtras == null || p.funExtras is bool)
-        && (p.get('font', null) == null || p.font in ['clean', 'classic', 'easy', 'rounded']);
+        && (p.get('font', null) == null || p.font in ['clean', 'classic', 'easy', 'rounded'])
+        && (p.get('textSize', null) == null || p.textSize in ['large', 'xlarge']);
     }
 
     match /users/{userId} {

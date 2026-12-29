@@ -132,7 +132,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     { id: 'c-wifi', homeId: alvin, title: 'Set up the wifi', assigneeId: 'u-alvin', points: 10, repeatEveryDays: null, nextDue: t },
   ];
 
-  const done = (choreId: string, userId: string, points: number, daysAgo: number) => ({
+  const done = (choreId: string, userId: string, points: number, daysAgo: number): DemoState['completions'][number] => ({
     id: newId('cc'),
     homeId: family,
     choreId,
@@ -195,13 +195,18 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
   });
   const lastMonth = monthStart(addDays(month, -1));
 
+  // Something for "Since you last looked". Counted from midnight, so it's the same all day.
+  const ago = (hours: number) => new Date(`${t}T00:00:00`).getTime() - hours * 3_600_000;
+  completions.filter((x) => x.userId === 'u-mum')[0].at = ago(20);
+  completions.filter((x) => x.userId === 'u-dad')[0].at = ago(22);
+
   return {
     signedIn: true,
     profiles: {
-      [ME]: { id: ME, displayName: 'You', theme: 'minimal', funExtras: null, font: null },
-      'u-mum': { id: 'u-mum', displayName: 'Mum', theme: 'minimal', funExtras: null, font: null },
-      'u-dad': { id: 'u-dad', displayName: 'Dad', theme: 'minimal', funExtras: null, font: null },
-      'u-alvin': { id: 'u-alvin', displayName: 'Alvin', theme: 'soda', funExtras: null, font: null },
+      [ME]: { id: ME, displayName: 'You', theme: 'minimal', funExtras: null, font: null, textSize: null },
+      'u-mum': { id: 'u-mum', displayName: 'Mum', theme: 'minimal', funExtras: null, font: null, textSize: null },
+      'u-dad': { id: 'u-dad', displayName: 'Dad', theme: 'minimal', funExtras: null, font: null, textSize: null },
+      'u-alvin': { id: 'u-alvin', displayName: 'Alvin', theme: 'soda', funExtras: null, font: null, textSize: null },
     },
     homes: [
       { id: family, name: 'Family home' },
@@ -234,7 +239,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     chores,
     completions,
     listItems: [
-      line(family, 'Eggs', 'u-mum', '10'),
+      { ...line(family, 'Eggs', 'u-mum', '10'), at: ago(3) },
       line(family, 'Bread', 'u-dad'),
       line(family, 'Bananas', ME, '1 bunch'),
       { ...line(family, 'Dish soap', 'u-mum'), checked: true, checkedBy: 'u-dad' },
@@ -258,7 +263,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
       bill(family, 'Home insurance', 32000, 'u-dad', addDays(t, 75), 12),
     ],
     expenses: [
-      spent('Groceries', 8645, 'u-mum', clampToMonth(addDays(t, -1))),
+      { ...spent('Groceries', 8645, 'u-mum', clampToMonth(addDays(t, -1))), at: ago(21), addedBy: 'u-mum' },
       spent('New kettle', 5990, ME, clampToMonth(addDays(t, -3))),
       spent('Dinner takeaway', 4250, 'u-dad', clampToMonth(addDays(t, -6))),
       spent('Groceries', 9210, 'u-mum', addDays(lastMonth, 9)),
@@ -461,7 +466,7 @@ export class DemoBackend implements Backend {
       chores: s.chores.filter((c) => c.homeId === homeId).map((c) => ({ ...c })),
       completions: s.completions
         .filter((c) => c.homeId === homeId && c.completedOn >= since)
-        .map(({ id, choreId, userId, points, completedOn }) => ({ id, choreId, userId, points, completedOn })),
+        .map(({ id, choreId, userId, points, completedOn, at }) => ({ id, choreId, userId, points, completedOn, at })),
       listItems: s.listItems.filter((l) => l.homeId === homeId && !l.removed).map(({ homeId: _h, removed: _r, ...l }) => l),
       upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u, history: readHistory(u.history, u.lastDone) })),
       bills: s.bills.filter((b) => b.homeId === homeId).map((b) => ({ ...b })),
@@ -580,7 +585,7 @@ export class DemoBackend implements Backend {
   }
 
   completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord) {
-    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, newId('r'), record));
+    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, newId('r'), record, Date.now()));
   }
 
   updateUpkeepRecord(homeId: string, upkeepId: string, recordId: string, record: NewUpkeepRecord) {

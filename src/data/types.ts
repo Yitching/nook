@@ -1,5 +1,6 @@
 import type { DateOnly } from '../lib/dates';
 import type { FontKey } from '../theme/fonts';
+import type { TextSize } from '../theme/textSize';
 import type { ThemeKey } from '../theme/tokens';
 
 export type Role = 'owner' | 'member';
@@ -12,6 +13,8 @@ export type Profile = {
   funExtras: boolean | null;
   /** null = the theme's own lettering. */
   font: FontKey | null;
+  /** null = the normal size. */
+  textSize: TextSize | null;
 };
 
 export type HomeSummary = {
@@ -56,6 +59,10 @@ export type Item = {
   status: ItemStatus;
   finishedOn: DateOnly | null;
   finishedBy: string | null;
+  /** When it was added and by whom, and when it was finished, in milliseconds. */
+  at?: number;
+  addedBy?: string;
+  finishedAt?: number;
 };
 
 export type Chore = {
@@ -75,6 +82,8 @@ export type ChoreCompletion = {
   userId: string;
   points: number;
   completedOn: DateOnly;
+  /** When it was ticked off, in milliseconds. */
+  at?: number;
 };
 
 /** One line on the home's shopping list. */
@@ -85,6 +94,9 @@ export type ListItem = {
   checked: boolean;
   addedBy: string;
   checkedBy: string | null;
+  /** When it was added, and ticked off, in milliseconds. */
+  at?: number;
+  checkedAt?: number;
 };
 
 /** A repeating job (service the aircon) or a warranty with an end date. */
@@ -115,9 +127,11 @@ export type UpkeepRecord = {
   note: string | null;
   /** Its cost isn't counted in Spending, say because it's there as an expense too. */
   leaveOut?: boolean;
+  /** When it was recorded, in milliseconds. */
+  at?: number;
 };
 
-export type NewUpkeepRecord = Omit<UpkeepRecord, 'id'>;
+export type NewUpkeepRecord = Omit<UpkeepRecord, 'id' | 'at'>;
 
 /** Something the home pays, usually every month. */
 export type Bill = {
@@ -151,6 +165,9 @@ export type Expense = {
   splitWith: string[] | null;
   /** The payback that made everyone square again, after which it no longer counts. */
   settledBy: string | null;
+  /** When it was recorded, in milliseconds, and by whom. */
+  at?: number;
+  addedBy?: string;
 };
 
 /** Money one person paid back to another. */
@@ -162,9 +179,12 @@ export type Settlement = {
   paidOn: DateOnly;
   /** The payback that made everyone square: often this one. */
   settledBy: string | null;
+  /** When it was recorded, in milliseconds, and by whom. */
+  at?: number;
+  addedBy?: string;
 };
 
-export type NewSettlement = Omit<Settlement, 'id' | 'settledBy'>;
+export type NewSettlement = Omit<Settlement, 'id' | 'settledBy' | 'at' | 'addedBy'>;
 
 /** Everything the screens need about one home. */
 export type HomeSnapshot = {
