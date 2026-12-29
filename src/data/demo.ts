@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addDays, addMonths, today, type DateOnly } from '../lib/dates';
 import { dueDayFor, nextBillDue } from '../lib/bills';
-import { nextUpkeepDue } from '../lib/upkeep';
+import { changeRecord, readHistory, recordDone, removeRecord } from '../lib/upkeepHistory';
 import { monthStart } from '../lib/progress';
 import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
 import type {
@@ -22,6 +22,7 @@ import type {
   NewChore,
   NewItem,
   NewUpkeep,
+  NewUpkeepRecord,
   Profile,
   ReminderSettings,
   Role,
@@ -161,7 +162,7 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
     repeatEveryMonths: null,
     nextDue: null,
     lastDone: null,
-    notes: null,
+    notes: null, history: [],
     ...extra,
   });
 
@@ -233,7 +234,12 @@ export function seedDemoState(t: DateOnly = today()): DemoState {
       line(alvin, 'Coffee beans', 'u-alvin'),
     ],
     upkeep: [
-      job(family, 'Service the aircon', { repeatEveryMonths: 3, nextDue: addDays(t, 5), lastDone: addMonths(addDays(t, 5), -3) }),
+      job(family, 'Service the aircon', { repeatEveryMonths: 3, nextDue: addDays(t, 5), lastDone: addMonths(addDays(t, 5), -3), history: [
+        { id: 'r-1', doneOn: addMonths(addDays(t, 5), -3), by: 'u-dad', costCents: 12000, note: 'CoolAir, topped up the gas' },
+        { id: 'r-2', doneOn: addMonths(addDays(t, 5), -6), by: ME, costCents: 8000, note: 'CoolAir' },
+        { id: 'r-3', doneOn: addMonths(addDays(t, 5), -9), by: 'u-dad', costCents: 8000, note: null },
+        { id: 'r-4', doneOn: addMonths(addDays(t, 5), -12), by: 'u-mum', costCents: null, note: null },
+      ] }),
       job(family, 'Change the water filter', { repeatEveryMonths: 6, nextDue: addDays(t, 40) }),
       job(family, 'Fridge warranty', { kind: 'warranty', nextDue: addDays(t, 21), notes: 'Receipt is in the kitchen drawer.' }),
       job(alvin, 'Washing machine warranty', { kind: 'warranty', nextDue: addMonths(t, 20) }),
@@ -443,7 +449,7 @@ export class DemoBackend implements Backend {
         .filter((c) => c.homeId === homeId && c.completedOn >= since)
         .map(({ id, choreId, userId, points, completedOn }) => ({ id, choreId, userId, points, completedOn })),
       listItems: s.listItems.filter((l) => l.homeId === homeId && !l.removed).map(({ homeId: _h, removed: _r, ...l }) => l),
-      upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u })),
+      upkeep: s.upkeep.filter((u) => u.homeId === homeId).map((u) => ({ ...u, history: readHistory(u.history, u.lastDone) })),
       bills: s.bills.filter((b) => b.homeId === homeId).map((b) => ({ ...b })),
       expenses: s.expenses.filter((e) => e.homeId === homeId && e.paidOn >= since).map(({ previousDue: _p, ...e }) => e),
       billsReady: true,
@@ -524,6 +530,7 @@ export class DemoBackend implements Backend {
         nextDue: input.nextDue,
         lastDone: null,
         notes: input.notes?.trim() || null,
+        history: [],
       });
     });
   }
@@ -544,14 +551,25 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async completeUpkeep(homeId: string, upkeepId: string) {
+  private async changeUpkeep(homeId: string, upkeepId: string, change: (job: Upkeep) => Partial<Upkeep>) {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
       const job = s.upkeep.find((u) => u.id === upkeepId && u.homeId === homeId);
       if (!job) throw new FriendlyError('That job is gone.');
-      job.lastDone = today();
-      job.nextDue = nextUpkeepDue(job, job.lastDone);
+      Object.assign(job, change({ ...job, history: readHistory(job.history, job.lastDone) }));
     });
+  }
+
+  completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord) {
+    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, newId('r'), record));
+  }
+
+  updateUpkeepRecord(homeId: string, upkeepId: string, recordId: string, record: NewUpkeepRecord) {
+    return this.changeUpkeep(homeId, upkeepId, (job) => changeRecord(job, recordId, record));
+  }
+
+  deleteUpkeepRecord(homeId: string, upkeepId: string, recordId: string) {
+    return this.changeUpkeep(homeId, upkeepId, (job) => removeRecord(job, recordId));
   }
 
   async deleteUpkeep(homeId: string, upkeepId: string) {
@@ -565,7 +583,7 @@ export class DemoBackend implements Backend {
     await this.mutate((s) => {
       this.requireMember(s, homeId);
       const job = s.upkeep.find((u) => u.id === upkeep.id && u.homeId === homeId);
-      if (job) Object.assign(job, { nextDue: upkeep.nextDue, lastDone: upkeep.lastDone });
+      if (job) Object.assign(job, { nextDue: upkeep.nextDue, lastDone: upkeep.lastDone, history: upkeep.history });
       else s.upkeep.push({ ...upkeep });
     });
   }

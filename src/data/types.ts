@@ -103,7 +103,19 @@ export type Upkeep = {
   nextDue: DateOnly | null;
   lastDone: DateOnly | null;
   notes: string | null;
+  /** Each time it was done, newest first. */
+  history: UpkeepRecord[];
 };
+
+export type UpkeepRecord = {
+  id: string;
+  doneOn: DateOnly;
+  by: string | null;
+  costCents: number | null;
+  note: string | null;
+};
+
+export type NewUpkeepRecord = Omit<UpkeepRecord, 'id'>;
 
 /** Something the home pays, usually every month. */
 export type Bill = {

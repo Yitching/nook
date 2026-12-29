@@ -4,7 +4,7 @@ import { monthEntries } from './calendar';
 
 const TODAY = '2026-12-10';
 const chore = (id: string, nextDue: string | null, repeatEveryDays: number | null): Chore => ({ id, homeId: 'h', title: id, assigneeId: null, points: 5, nextDue, repeatEveryDays });
-const job = (id: string, nextDue: string | null, over: Partial<Upkeep> = {}): Upkeep => ({ id, homeId: 'h', title: id, kind: 'task', repeatEveryMonths: null, nextDue, lastDone: null, notes: null, ...over });
+const job = (id: string, nextDue: string | null, over: Partial<Upkeep> = {}): Upkeep => ({ id, homeId: 'h', title: id, kind: 'task', repeatEveryMonths: null, nextDue, lastDone: null, notes: null, history: [], ...over });
 const days = (chores: Chore[], upkeep: Upkeep[], month: string) =>
   [...monthEntries(chores, upkeep, month, TODAY)].flatMap(([day, list]) => list.map((e) => `${day.slice(5)} ${e.id}${e.expected ? '?' : ''}`)).sort();
 

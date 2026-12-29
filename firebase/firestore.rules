@@ -359,7 +359,7 @@ service cloud.firestore {
       }
 
       function validUpkeep(u) {
-        return u.keys().hasOnly(['title', 'kind', 'repeatEveryMonths', 'repeatEveryDays', 'nextDue', 'lastDone', 'notes', 'createdAt'])
+        return u.keys().hasOnly(['title', 'kind', 'repeatEveryMonths', 'repeatEveryDays', 'nextDue', 'lastDone', 'notes', 'history', 'createdAt'])
           && u.keys().hasAll(['title', 'kind', 'repeatEveryMonths', 'nextDue', 'lastDone', 'notes', 'createdAt'])
           && isName(u.title, 80)
           && u.kind in ['task', 'warranty']
@@ -367,7 +367,8 @@ service cloud.firestore {
           && validDays(u) && (u.kind == 'task' || u.get('repeatEveryDays', null) == null)
           && isDateOrNull(u.nextDue)
           && isDateOrNull(u.lastDone)
-          && (u.notes == null || (u.notes is string && u.notes.size() <= 500));
+          && (u.notes == null || (u.notes is string && u.notes.size() <= 500))
+          && u.get('history', []) is list && u.get('history', []).size() <= 51;
       }
 
       match /upkeep/{id} {

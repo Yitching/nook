@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useNook } from '../data/NookProvider';
 import type { Upkeep } from '../data/types';
 import { daysBetween, formatDay, today } from '../lib/dates';
 import { gapLabel, inGapLabel, savedGap } from '../lib/repeat';
@@ -11,6 +12,7 @@ import { Button, Chip, Row, Txt, type Tone } from './kit';
 import { Sheet } from './Sheet';
 import { afterSheet } from './sheetHistory';
 import { useDo } from './Toast';
+import { UpkeepHistory } from './UpkeepHistory';
 
 function tone(u: Upkeep, days: number): Tone {
   if (u.kind === 'task' && days < 0) return 'hot';
@@ -60,6 +62,8 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
   const [busy, setBusy] = useState(false);
 
   const change = useDo();
+  const { me } = useNook();
+  const go = (record = '') => { onClose(); afterSheet(() => router.push(`/upkeep-done?id=${encodeURIComponent(u.id)}${record && `&record=${encodeURIComponent(record)}`}`)); };
   const gap = savedGap(u);
 
   const run = async (what: 'done' | 'remove') => {
@@ -68,7 +72,7 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
     // Close first: removing it takes this sheet away too.
     onClose();
     await change(
-      (b) => (what === 'done' ? b.completeUpkeep(u.homeId, u.id) : b.deleteUpkeep(u.homeId, u.id)),
+      (b) => (what === 'done' ? b.completeUpkeep(u.homeId, u.id, { doneOn: today(), by: me, costCents: null, note: null }) : b.deleteUpkeep(u.homeId, u.id)),
       what === 'remove' ? `${u.title} removed.` : `${u.title} done.${next ? ` Next due ${formatDay(next)}.` : ''}`,
       (b) => b.restoreUpkeep(u.homeId, u),
     );
@@ -86,7 +90,9 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
           onPress={() => run('done')}
         />
       ) : null}
-      <Button kind="quiet" label="Edit" onPress={() => { onClose(); afterSheet(() => router.push(`/add-upkeep?id=${encodeURIComponent(u.id)}`)); }} />
+      {u.kind === 'task' ? <Button kind="soft" label={u.nextDue ? 'Done, add date, cost or note' : 'Add a time it was done'} disabled={busy} onPress={() => go()} /> : null}
+      {u.kind === 'task' ? <UpkeepHistory upkeep={u} onEdit={go} /> : null}
+      <Button kind="quiet" label={u.kind === 'warranty' ? 'Edit warranty' : 'Edit job'} onPress={() => { onClose(); afterSheet(() => router.push(`/add-upkeep?id=${encodeURIComponent(u.id)}`)); }} />
       <Button kind="danger" label={u.kind === 'warranty' ? 'Remove warranty' : 'Remove job'} onPress={() => run('remove')} />
     </Sheet>
   );

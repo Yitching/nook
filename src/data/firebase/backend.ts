@@ -40,7 +40,7 @@ import { monthStart } from '../../lib/progress';
 import { randomInts } from '../../lib/random';
 import { dueDayFor, nextBillDue } from '../../lib/bills';
 import type { SavedRepeat } from '../../lib/repeat';
-import { nextUpkeepDue } from '../../lib/upkeep';
+import { changeRecord, readHistory, recordDone, removeRecord } from '../../lib/upkeepHistory';
 import { isFontKey } from '../../theme/fonts';
 import { isThemeKey } from '../../theme/tokens';
 import { FriendlyError, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
@@ -59,6 +59,7 @@ import type {
   NewChore,
   NewItem,
   NewUpkeep,
+  NewUpkeepRecord,
   Profile,
   ReminderSettings,
   Upkeep,
@@ -528,6 +529,7 @@ export class FirebaseBackend implements Backend {
             nextDue: r.nextDue ?? null,
             lastDone: r.lastDone ?? null,
             notes: r.notes ?? null,
+            history: readHistory(r.history, r.lastDone ?? null),
           };
         }),
         bills: (money?.[0].docs ?? []).map((b): Bill => {
@@ -691,16 +693,30 @@ export class FirebaseBackend implements Backend {
     });
   }
 
-  completeUpkeep(homeId: string, upkeepId: string) {
+  private changeUpkeep(homeId: string, upkeepId: string, change: (job: Pick<Upkeep, 'repeatEveryMonths' | 'repeatEveryDays' | 'nextDue' | 'lastDone' | 'history'>) => Pick<Upkeep, 'nextDue' | 'lastDone' | 'history'>) {
     return this.wrap(async () => {
       const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeepId);
       await runTransaction(this.db, async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists()) throw new FriendlyError('That job is gone.');
-        const done = today();
-        tx.update(ref, { lastDone: done, nextDue: nextUpkeepDue(snap.data() as SavedRepeat, done) });
+        const r = snap.data();
+        const lastDone = r.lastDone ?? null;
+        tx.update(ref, change({ repeatEveryMonths: r.repeatEveryMonths ?? null, repeatEveryDays: r.repeatEveryDays ?? null, nextDue: r.nextDue ?? null, lastDone, history: readHistory(r.history, lastDone) }));
       });
     });
+  }
+
+  completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord) {
+    const id = doc(collection(this.db, 'homes', homeId, 'upkeep')).id;
+    return this.changeUpkeep(homeId, upkeepId, (job) => recordDone(job, id, record));
+  }
+
+  updateUpkeepRecord(homeId: string, upkeepId: string, recordId: string, record: NewUpkeepRecord) {
+    return this.changeUpkeep(homeId, upkeepId, (job) => changeRecord(job, recordId, record));
+  }
+
+  deleteUpkeepRecord(homeId: string, upkeepId: string, recordId: string) {
+    return this.changeUpkeep(homeId, upkeepId, (job) => removeRecord(job, recordId));
   }
 
   deleteUpkeep(homeId: string, upkeepId: string) {
@@ -710,9 +726,9 @@ export class FirebaseBackend implements Backend {
   restoreUpkeep(homeId: string, upkeep: Upkeep) {
     return this.wrap(async () => {
       const ref = doc(this.db, 'homes', homeId, 'upkeep', upkeep.id);
-      const { title, kind, repeatEveryMonths, repeatEveryDays = null, nextDue, lastDone, notes } = upkeep;
-      if ((await getDoc(ref)).exists()) await updateDoc(ref, { nextDue, lastDone });
-      else await setDoc(ref, { title, kind, repeatEveryMonths, repeatEveryDays, nextDue, lastDone, notes, createdAt: serverTimestamp() });
+      const { title, kind, repeatEveryMonths, repeatEveryDays = null, nextDue, lastDone, notes, history } = upkeep;
+      if ((await getDoc(ref)).exists()) await updateDoc(ref, { nextDue, lastDone, history });
+      else await setDoc(ref, { title, kind, repeatEveryMonths, repeatEveryDays, nextDue, lastDone, notes, history, createdAt: serverTimestamp() });
     });
   }
 

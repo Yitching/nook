@@ -188,7 +188,7 @@ describe('themes', () => {
 
 describe('upkeep', () => {
   const job = (over: Partial<Upkeep>): Upkeep => ({
-    id: 'u', homeId: 'h', title: 'Job', kind: 'task', repeatEveryMonths: null, nextDue: null, lastDone: null, notes: null, ...over,
+    id: 'u', homeId: 'h', title: 'Job', kind: 'task', repeatEveryMonths: null, nextDue: null, lastDone: null, notes: null, history: [], ...over,
   });
 
   it('adds months, keeping to the end of short months', () => {

@@ -10,6 +10,7 @@ import type {
   NewExpense,
   NewItem,
   NewUpkeep,
+  NewUpkeepRecord,
   Profile,
   ReminderSettings,
   Upkeep,
@@ -119,7 +120,9 @@ export interface Backend {
   addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
   updateUpkeep(homeId: string, upkeepId: string, upkeep: NewUpkeep): Promise<void>;
   /** Marks a task done today and moves it to its next date. */
-  completeUpkeep(homeId: string, upkeepId: string): Promise<void>;
+  completeUpkeep(homeId: string, upkeepId: string, record: NewUpkeepRecord): Promise<void>;
+  updateUpkeepRecord(homeId: string, upkeepId: string, recordId: string, record: NewUpkeepRecord): Promise<void>;
+  deleteUpkeepRecord(homeId: string, upkeepId: string, recordId: string): Promise<void>;
   deleteUpkeep(homeId: string, upkeepId: string): Promise<void>;
   /** Puts a job or warranty back as it was, after it was marked done or removed. */
   restoreUpkeep(homeId: string, upkeep: Upkeep): Promise<void>;

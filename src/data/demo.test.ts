@@ -157,7 +157,7 @@ describe('today helpers on the sample data', () => {
   it('tracks upkeep and moves a repeating job on when done', async () => {
     await demo.addUpkeep('h-family', { title: 'Descale the kettle', kind: 'task', repeatEveryMonths: 2, nextDue: today(), notes: null });
     let job = (await demo.loadHome('h-family')).upkeep.find((u) => u.title === 'Descale the kettle')!;
-    await demo.completeUpkeep('h-family', job.id);
+    await demo.completeUpkeep('h-family', job.id, { doneOn: today(), by: null, costCents: null, note: null });
     job = (await demo.loadHome('h-family')).upkeep.find((u) => u.id === job.id)!;
     expect(job.lastDone).toBe(today());
     expect(job.nextDue).toBe(addMonths(today(), 2));
@@ -175,7 +175,7 @@ describe('today helpers on the sample data', () => {
     await demo.restoreItem('h-family', item);
     expect((await load()).items.filter((i) => i.id === item.id)).toEqual([item]);
     const job = (await load()).upkeep.find((u) => u.kind === 'task')!;
-    await demo.completeUpkeep('h-family', job.id);
+    await demo.completeUpkeep('h-family', job.id, { doneOn: today(), by: null, costCents: null, note: null });
     await demo.restoreUpkeep('h-family', job);
     expect((await load()).upkeep.find((u) => u.id === job.id)).toEqual(job);
   });

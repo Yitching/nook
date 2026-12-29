@@ -185,7 +185,7 @@ describe('Firebase backend', () => {
     await alice.backend.addUpkeep(homeId, { title: 'Clean filter', kind: 'task', repeatEveryMonths: 1, nextDue: day, notes: 'n' });
     const job = async () => (await bob.backend.loadHome(homeId)).upkeep.find((u) => u.title === 'Clean filter');
     const before = (await job())!;
-    await bob.backend.completeUpkeep(homeId, before.id);
+    await bob.backend.completeUpkeep(homeId, before.id, { doneOn: today(), by: null, costCents: null, note: null });
     await bob.backend.restoreUpkeep(homeId, before);
     expect(await job()).toEqual(before);
     await bob.backend.deleteUpkeep(homeId, before.id);
@@ -206,9 +206,21 @@ describe('Firebase backend', () => {
       ['Service the aircon', 'task', 3],
       ['Fridge warranty', 'warranty', null],
     ]);
-    await bob.backend.completeUpkeep(homeId, upkeep[0].id);
+    await bob.backend.completeUpkeep(homeId, upkeep[0].id, { ...{ doneOn: today(), by: null, costCents: null, note: null }, costCents: 12000, note: 'CoolAir' });
     upkeep = (await alice.backend.loadHome(homeId)).upkeep;
     expect(upkeep[0].lastDone).toBe(today());
+    expect(upkeep[0].history).toMatchObject([{ doneOn: today(), costCents: 12000, note: 'CoolAir' }]);
+    const [first] = upkeep[0].history;
+    const loaded = async () => (await bob.backend.loadHome(homeId)).upkeep[0];
+    await alice.backend.completeUpkeep(homeId, upkeep[0].id, { doneOn: '2025-01-05', by: null, costCents: null, note: null });
+    await alice.backend.updateUpkeepRecord(homeId, upkeep[0].id, first.id, { doneOn: today(), by: null, costCents: 9000, note: null });
+    expect(await loaded()).toMatchObject({ lastDone: today(), nextDue: addMonths(today(), 3), history: [{ costCents: 9000 }, { doneOn: '2025-01-05' }] });
+    const before = await loaded();
+    await bob.backend.deleteUpkeepRecord(homeId, before.id, before.history[1].id);
+    expect((await loaded()).history).toHaveLength(1);
+    await bob.backend.restoreUpkeep(homeId, before);
+    expect(await loaded()).toEqual(before);
+    await bob.backend.deleteUpkeepRecord(homeId, before.id, before.history[1].id);
     expect(upkeep[0].nextDue).toBe(addMonths(today(), 3));
     await alice.backend.deleteUpkeep(homeId, upkeep[1].id);
     expect((await alice.backend.loadHome(homeId)).upkeep).toHaveLength(1);
@@ -294,7 +306,7 @@ describe('Firebase backend', () => {
       return { job: s.upkeep.find((u) => u.title === 'Descale')!, bill: s.bills.find((b) => b.title === 'Cleaner')! };
     };
     const { job, bill } = await load();
-    await bob.backend.completeUpkeep(homeId, job.id);
+    await bob.backend.completeUpkeep(homeId, job.id, { doneOn: today(), by: null, costCents: null, note: null });
     const paid = await bob.backend.payBill(homeId, bill.id, { amountCents: 8000, paidBy: bob.auth.currentUser!.uid, paidOn: t });
     expect(await load()).toMatchObject({ job: { repeatEveryDays: 10, nextDue: addDays(t, 10) }, bill: { repeatEveryDays: 14, nextDue: '2027-01-08' } });
     await bob.backend.deleteExpense(homeId, paid);

@@ -342,6 +342,14 @@ describe('upkeep', () => {
     await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u1'), job()));
     await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/upkeep/u1'), { lastDone: '2026-12-15', nextDue: '2027-03-15' }));
   });
+  it('members keep a history, of a sensible length', async () => {
+    const past = { id: 'a', doneOn: '2026-10-02', by: 'bob', costCents: 12000, note: 'CoolAir' };
+    await assertSucceeds(setDoc(doc(bob(), 'homes/h1/upkeep/u7'), job({ history: [past] })));
+    await assertSucceeds(updateDoc(doc(alice(), 'homes/h1/upkeep/u7'), { history: [past, past], lastDone: '2026-10-02' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1/upkeep/u7'), { history: 'lots' }));
+    await assertFails(updateDoc(doc(alice(), 'homes/h1/upkeep/u7'), { history: Array(60).fill(past) }));
+    await assertFails(updateDoc(doc(eve(), 'homes/h1/upkeep/u7'), { history: [] }));
+  });
   it('outsiders cannot see upkeep', async () => {
     await assertFails(getDocs(collection(eve(), 'homes/h1/upkeep')));
   });
