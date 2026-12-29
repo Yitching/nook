@@ -1,3 +1,4 @@
+import type { DateOnly } from '../lib/dates';
 import type {
   ChoreEdit,
   HomeSnapshot,
@@ -116,6 +117,9 @@ export interface Backend {
   /** Takes lines off the list. They can be put back, just as they were, for a day. */
   removeListItems(homeId: string, listItemIds: string[]): Promise<void>;
   restoreListItems(homeId: string, listItemIds: string[]): Promise<void>;
+  /** Adds these to Stock and takes their lines off the list, all or nothing. Returns the new items' ids. */
+  putAway(homeId: string, items: NewItem[], listItemIds: string[]): Promise<string[]>;
+  undoPutAway(homeId: string, itemIds: string[], listItemIds: string[]): Promise<void>;
 
   addUpkeep(homeId: string, upkeep: NewUpkeep): Promise<void>;
   updateUpkeep(homeId: string, upkeepId: string, upkeep: NewUpkeep): Promise<void>;
@@ -132,7 +136,8 @@ export interface Backend {
   /** Payments already recorded stay. */
   deleteBill(homeId: string, billId: string): Promise<void>;
   /** Records the payment and moves the bill to its next date. Returns the expense's id. */
-  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>): Promise<string>;
+  /** `due` is the date being paid for: if someone has just paid it, it isn't paid twice. */
+  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>, due?: DateOnly | null): Promise<string>;
   addExpense(homeId: string, expense: NewExpense): Promise<void>;
   updateExpense(homeId: string, expenseId: string, expense: NewExpense): Promise<void>;
   /** Deleting a bill's latest payment makes the bill due again. */
@@ -144,3 +149,5 @@ export interface Backend {
 
 /** Errors meant to be shown to the person as they are. */
 export class FriendlyError extends Error {}
+
+export const LIST_CHANGED = 'Someone has just changed the shopping list. Go back and check it.';

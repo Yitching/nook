@@ -168,6 +168,49 @@ describe('Firebase backend', () => {
     expect(changes.length).toBeGreaterThan(0);
   });
 
+  it('puts shopping away all at once, and only once', async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `Thing ${i}`);
+    const lines: string[] = [];
+    for (const n of names.slice(0, 30)) lines.push(await alice.backend.addListItem(homeId, n, null));
+    const items = names.map((name) => ({ name, quantity: null, locationId: null, expiryDate: null, openedOn: null, daysGoodAfterOpening: null, private: false }));
+    const stocked = async () => (await alice.backend.loadHome(homeId)).items.filter((i) => i.name.startsWith('Thing')).length;
+    const listed = async () => (await alice.backend.loadHome(homeId)).listItems.filter((l) => l.name.startsWith('Thing')).length;
+
+    // One bad item: nothing is added, and everything is still on the list.
+    await expect(alice.backend.putAway(homeId, [...items, { ...items[0], expiryDate: 'soon' }], lines)).rejects.toThrow();
+    expect([await stocked(), await listed()]).toEqual([0, 30]);
+
+    // Two people at the same moment: only one goes through.
+    const both = await Promise.allSettled([alice.backend.putAway(homeId, items, lines), bob.backend.putAway(homeId, items, lines)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect([await stocked(), await listed()]).toEqual([60, 0]);
+
+    const ids = both.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    await alice.backend.undoPutAway(homeId, ids, lines);
+    expect([await stocked(), await listed()]).toEqual([0, 30]);
+    await alice.backend.removeListItems(homeId, lines);
+  });
+
+  it('two people can’t pay the same bill at once, and upkeep costs can be left out', async () => {
+    const bobId = bob.auth.currentUser!.uid;
+    await alice.backend.addBill(homeId, { title: 'Water', amountCents: 3000, payerId: null, repeatEveryMonths: 1, repeatEveryDays: null, nextDue: '2026-12-31' });
+    const bill = (await alice.backend.loadHome(homeId)).bills.find((b) => b.title === 'Water')!;
+    const payment = { amountCents: 3000, paidBy: bobId, paidOn: '2026-12-29' };
+    const paidId = await bob.backend.payBill(homeId, bill.id, payment, bill.nextDue);
+    await expect(alice.backend.payBill(homeId, bill.id, payment, bill.nextDue)).rejects.toThrow('Someone has just paid');
+    await alice.backend.deleteExpense(homeId, paidId);
+    await alice.backend.deleteBill(homeId, bill.id);
+
+    await alice.backend.addUpkeep(homeId, { title: 'Fix the tap', kind: 'task', repeatEveryMonths: null, repeatEveryDays: null, nextDue: '2026-12-29', notes: null });
+    const tap = (await alice.backend.loadHome(homeId)).upkeep.find((u) => u.title === 'Fix the tap')!;
+    await bob.backend.completeUpkeep(homeId, tap.id, { doneOn: '2026-12-29', by: bobId, costCents: 8000, note: null, leaveOut: true });
+    const done = (await alice.backend.loadHome(homeId)).upkeep.find((u) => u.id === tap.id)!;
+    expect(done.history[0]).toMatchObject({ costCents: 8000, leaveOut: true });
+    await alice.backend.updateUpkeepRecord(homeId, tap.id, done.history[0].id, { doneOn: '2026-12-29', by: bobId, costCents: 8000, note: null, leaveOut: false });
+    expect((await bob.backend.loadHome(homeId)).upkeep.find((u) => u.id === tap.id)!.history[0].leaveOut).toBeUndefined();
+    await alice.backend.deleteUpkeep(homeId, tap.id);
+  });
+
   it('can put things back: items, upkeep, chores and list lines', async () => {
     const day = addMonths(today(), 1);
     await alice.backend.addItem(homeId, { name: 'Yoghurt', locationId: null, expiryDate: day, openedOn: null, daysGoodAfterOpening: null, private: false });

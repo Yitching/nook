@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { homeProgress, todaysChores } from '../../data/derive';
+import { homeProgress, personWho, todaysChores } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { repeatLabel } from '../../lib/chores';
 import { daysBetween, formatShortDay, today } from '../../lib/dates';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ChoreCalendar } from '../../ui/ChoreCalendar';
+import { ChoreHistory } from '../../ui/ChoreHistory';
 import { ChoreLine } from '../../ui/ChoreLine';
 import { AddPill, Card, Divider, Message, Pill, Row, Screen, SectionTitle, Txt } from '../../ui/kit';
 import { TabTitle } from '../../ui/parts';
@@ -43,7 +44,7 @@ export default function ChoresScreen() {
         <Pill compact label="Calendar" selected={calendar} onPress={() => setCalendar(true)} />
       </View>
       {calendar ? (
-        <ChoreCalendar snapshot={snapshot} due={due} name={name} />
+        <ChoreCalendar snapshot={snapshot} me={me} due={due} name={name} />
       ) : (
         <>
           {fun ? (
@@ -62,7 +63,7 @@ export default function ChoresScreen() {
                     <ChoreLine
                       row={d}
                       open={{ label: `Edit ${d.chore.title}`, icon: 'pencil', onPress: () => edit(d.chore.id) }}
-                      who={`${name(d.chore.assigneeId)} · ${repeatLabel(d.chore.repeatEveryDays).toLowerCase()}`}
+                      who={`${d.done ? `Done by ${personWho(snapshot, me, d.doneBy)}` : name(d.chore.assigneeId)} · ${repeatLabel(d.chore.repeatEveryDays).toLowerCase()}`}
                       onToggle={() => toggleChore(d)}
                     />
                   </View>
@@ -96,6 +97,8 @@ export default function ChoresScreen() {
               </Card>
             </View>
           ) : null}
+
+          <ChoreHistory snapshot={snapshot} me={me} />
 
           {snapshot.chores.length === 0 ? (
             <Message title="No chores yet" body="Add the jobs your home shares, like bins, plants and wiping down the fridge." />

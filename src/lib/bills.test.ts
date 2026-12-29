@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Expense } from '../data/types';
-import { billsDueSoon, dueDayFor, monthSpending, nextBillDue } from './bills';
+import type { Bill, Expense, Upkeep } from '../data/types';
+import { alreadyPaid, billsDueSoon, dueDayFor, lastPayment, monthSpending, nextBillDue } from './bills';
 import { formatMoney, parseMoney } from './money';
 
 describe('money', () => {
@@ -51,5 +51,38 @@ describe('bills', () => {
     expect(m.total).toBe(4050);
     expect(m.people).toEqual([{ userId: 'b', cents: 2550 }, { userId: 'a', cents: 1500 }]);
     expect(m.list[0].paidOn).toBe('2026-12-09');
+  });
+});
+
+describe('upkeep costs in spending', () => {
+  const aircon = { id: 'u1', title: 'Service the aircon', history: [
+    { id: 'a', doneOn: '2026-12-29', by: 'ray', costCents: 14500, note: null },
+    { id: 'b', doneOn: '2026-12-10', by: null, costCents: 8000, note: null },
+    { id: 'c', doneOn: '2026-12-05', by: 'ray', costCents: 5000, note: null, leaveOut: true },
+    { id: 'd', doneOn: '2026-12-01', by: 'ray', costCents: null, note: null },
+    { id: 'e', doneOn: '2026-11-30', by: 'ray', costCents: 9900, note: null },
+  ] } as unknown as Upkeep;
+  it('counts this month’s, unless it’s left out', () => {
+    const month = monthSpending([], '2026-12', [aircon]);
+    expect(month.total).toBe(22500);
+    expect(month.people).toEqual([{ userId: 'ray', cents: 14500 }, { userId: null, cents: 8000 }]);
+    expect(month.list.map((e) => [e.id, e.recordId])).toEqual([['u1', 'a'], ['u1', 'b']]);
+  });
+});
+
+describe('paying twice', () => {
+  const paid = (paidOn: string) => ({ id: paidOn, billId: 'sp', paidOn, amountCents: 100 }) as Expense;
+  const bill = (nextDue: string | null, repeatEveryDays: number | null = null) => ({ id: 'sp', nextDue, repeatEveryDays, repeatEveryMonths: repeatEveryDays ? null : 1 }) as Bill;
+  it('notices a bill paid lately', () => {
+    expect(lastPayment([paid('2026-12-01'), paid('2026-12-29'), { ...paid('2026-12-30'), billId: 'x' }], 'sp')?.paidOn).toBe('2026-12-29');
+    expect(alreadyPaid(bill('2027-01-31'), paid('2026-12-29'), '2026-12-29')).toBe(true);
+    expect(alreadyPaid(bill('2027-01-05', 7), paid('2026-12-29'), '2026-12-29')).toBe(true);
+  });
+  it('says nothing when the next one is near, overdue, or never paid', () => {
+    expect(alreadyPaid(bill('2027-01-03'), paid('2026-12-04'), '2027-01-01')).toBe(false);
+    expect(alreadyPaid(bill('2027-01-20'), paid('2026-12-20'), '2027-01-08')).toBe(false);
+    expect(alreadyPaid(bill('2026-12-20'), paid('2026-12-29'), '2026-12-29')).toBe(false);
+    expect(alreadyPaid(bill('2027-01-31'), null, '2026-12-29')).toBe(false);
+    expect(alreadyPaid(bill(null), paid('2026-12-29'), '2026-12-29')).toBe(false);
   });
 });

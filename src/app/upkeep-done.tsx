@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { TextInput } from 'react-native';
+import { TextInput, View } from 'react-native';
 import type { Backend } from '../data/backend';
+import { personWho } from '../data/derive';
 import { useNook } from '../data/NookProvider';
 import { formatDay, parseUserDate, today } from '../lib/dates';
 import { formatMoney, parseMoney } from '../lib/money';
@@ -9,7 +10,7 @@ import { changeRecord, recordDone } from '../lib/upkeepHistory';
 import { useTheme } from '../theme/ThemeProvider';
 import { DateField } from '../ui/DateField';
 import { FormHeader } from '../ui/FormHeader';
-import { Button, Field, Message, Screen, Txt } from '../ui/kit';
+import { Button, Field, Message, Screen, Toggle, Txt } from '../ui/kit';
 import { PersonPicker } from '../ui/PersonPicker';
 import { useToast } from '../ui/Toast';
 import { useDiscardGuard } from '../ui/useDiscardGuard';
@@ -26,6 +27,7 @@ export default function UpkeepDoneScreen() {
   const [by, setBy] = useState<string | null>(editing ? editing.by : me);
   const [cost, setCost] = useState(editing?.costCents ? formatMoney(editing.costCents) : '');
   const [note, setNote] = useState(editing?.note ?? '');
+  const [counted, setCounted] = useState(!editing?.leaveOut);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const costField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -36,7 +38,7 @@ export default function UpkeepDoneScreen() {
   const costCents = parseMoney(cost);
   const costBad = cost.trim() !== '' && costCents === null;
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/chores'));
-  const now = JSON.stringify([dateText, by, cost, note]);
+  const now = JSON.stringify([dateText, by, cost, note, counted]);
   const [start] = useState(now);
   const { requestClose, leave, discardSheet } = useDiscardGuard(now !== start, close);
 
@@ -48,7 +50,7 @@ export default function UpkeepDoneScreen() {
     );
   }
 
-  const record = doneOn ? { doneOn, by, costCents, note: note || null } : null;
+  const record = doneOn ? { doneOn, by, costCents, note: note || null, leaveOut: !counted } : null;
   const after = record && (editing ? changeRecord(job, editing.id, record) : recordDone(job, 'new', record));
 
   const run = async (change: (b: Backend) => Promise<void>, said: string) => {
@@ -81,6 +83,17 @@ export default function UpkeepDoneScreen() {
       <DateField fieldRef={dateField} label="Done on" value={dateText} onChangeText={setDateText} bad={!doneOn} past />
       <PersonPicker label="Who did it or arranged it" value={by} onChange={setBy} />
       <Field ref={costField} label="Cost (optional)" value={cost} onChangeText={setCost} placeholder="$120" keyboardType="decimal-pad" maxLength={14} error={costBad ? 'Try an amount like 120 or 49.90.' : null} />
+      {costCents ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Txt variant="heavy" size={15}>Count it in Spending</Txt>
+            <Txt size={13} color={c.muted}>
+              {counted ? `Shows under Bills${by && snapshot ? `, paid by ${personWho(snapshot, me, by)}` : ''}. Turn off if it’s already there as an expense.` : 'Only kept in this job’s history.'}
+            </Txt>
+          </View>
+          <Toggle label="Count it in Spending" value={counted} onChange={setCounted} />
+        </View>
+      ) : null}
       <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="The company, or what they fixed" maxLength={200} multiline />
       {after ? (
         <Txt size={13} color={c.muted}>{after.nextDue ? `Next due ${formatDay(after.nextDue)}.` : 'It won’t come round again.'}</Txt>

@@ -1,7 +1,7 @@
 import { Link, router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
-import { homeProgress, stockRows, todaysChores, type StockRow } from '../../data/derive';
+import { homeProgress, stockRows, personWho, todaysChores, type StockRow } from '../../data/derive';
 import { useNook } from '../../data/NookProvider';
 import { billDueLabel, billsDueSoon } from '../../lib/bills';
 import { formatShortDay, today } from '../../lib/dates';
@@ -198,7 +198,7 @@ export default function TodayScreen() {
                 <ChoreLine
                   row={ch}
                   open={{ label: `${ch.chore.title}, open Chores`, icon: 'chevronRight', onPress: () => router.navigate('/chores') }}
-                  who={memberName(ch.chore.assigneeId)}
+                  who={ch.done ? `Done by ${personWho(snapshot, me, ch.doneBy)}` : memberName(ch.chore.assigneeId)}
                   onToggle={() => toggleChore(ch)}
                 />
               </View>

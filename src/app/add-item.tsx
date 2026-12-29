@@ -3,6 +3,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
+import { haveAlready } from '../lib/have';
 import { findProduct, rememberProduct } from '../lib/products';
 import { asSeparate, countOf, separateByDefault } from '../lib/separate';
 import { readAmount } from '../lib/shopping';
@@ -49,6 +50,7 @@ export default function AddItemScreen() {
   const read = !editing && !quantity.trim() ? readAmount(name) : { name: name.trim(), quantity: quantity.trim() || null };
   const several = editing ? null : countOf(read.quantity);
   const apart = !!several && (separate ?? separateByDefault(read.name, read.quantity));
+  const have = editing || !snapshot ? null : haveAlready(read.name, snapshot.items);
   const missing = !name.trim() ? 'Type a name first.' : expiryBad || openedBad ? 'Check the date first.' : null;
   const others = (snapshot?.members.length ?? 1) - 1;
 
@@ -87,7 +89,7 @@ export default function AddItemScreen() {
         if (editing) await b.updateItem(editing.homeId, editing.id, details);
         else {
           const item = { ...details, private: isPrivate };
-          for (const one of apart ? asSeparate(item) : [item]) await b.addItem(activeHome!.id, one);
+          await b.putAway(activeHome!.id, apart ? asSeparate(item) : [item], []);
         }
       });
       if (barcode) await rememberProduct(barcode, read.name);
@@ -122,6 +124,7 @@ export default function AddItemScreen() {
               <Field label="How many" accessibilityLabel="How many (optional)" value={quantity} onChangeText={setQuantity} maxLength={30} />
             </View>
           </View>
+          {have ? <Txt variant="bold" size={14} color={c.warmInk} accessibilityLiveRegion="polite">{have}.</Txt> : null}
           {several ? <View style={{ paddingTop: 6 }}><SeparateRow name={read.name} count={several.count} value={apart} onChange={setSeparate} /></View> : null}
           {canScanBarcodes && !editing ? (
             <Pressable accessibilityRole="button" onPress={() => { setScanNote(null); setScanning(true); }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }}>

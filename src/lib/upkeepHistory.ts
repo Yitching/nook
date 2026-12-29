@@ -19,13 +19,14 @@ export function readHistory(raw: unknown, lastDone: DateOnly | null): UpkeepReco
       by: typeof r.by === 'string' ? r.by : null,
       costCents: Number.isInteger(r.costCents) && r.costCents > 0 && r.costCents <= MAX_CENTS ? r.costCents : null,
       note: typeof r.note === 'string' && r.note ? r.note : null,
+      ...(r.leaveOut === true ? { leaveOut: true } : null),
     }];
   });
   if (lastDone && !list.some((r) => r.doneOn >= lastDone)) list.push({ id: `on-${lastDone}`, doneOn: lastDone, by: null, costCents: null, note: null });
   return newestFirst(list);
 }
 
-const tidy = (id: string, r: NewUpkeepRecord): UpkeepRecord => ({ id, doneOn: r.doneOn, by: r.by, costCents: r.costCents, note: r.note?.trim().slice(0, 200) || null });
+const tidy = (id: string, r: NewUpkeepRecord): UpkeepRecord => ({ id, doneOn: r.doneOn, by: r.by, costCents: r.costCents, note: r.note?.trim().slice(0, 200) || null, ...(r.leaveOut ? { leaveOut: true } : null) });
 
 /** Adds a time it was done. The latest one sets when it's next due; filling in an old one doesn't. */
 export function recordDone(job: Job, id: string, record: NewUpkeepRecord): Change {

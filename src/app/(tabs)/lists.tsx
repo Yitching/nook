@@ -4,6 +4,7 @@ import { Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View }
 import { useNook } from '../../data/NookProvider';
 import type { ListItem } from '../../data/types';
 import { useTheme } from '../../theme/ThemeProvider';
+import { haveAlready } from '../../lib/have';
 import { guessPlace } from '../../lib/putAway';
 import { readList } from '../../lib/shopping';
 import { Icon, Mascot } from '../../ui/art';
@@ -76,6 +77,7 @@ export default function ListsScreen() {
     const fresh = wanted.filter((w) => !have.has(w.name.toLowerCase()));
     const repeats = wanted.filter((w) => have.has(w.name.toLowerCase())).map((w) => w.name);
     const already = repeats.length ? `${repeats.join(', ')} ${repeats.length === 1 ? 'is' : 'are'} already on the list.` : '';
+    const stocked = fresh.length === 1 ? haveAlready(fresh[0].name, snapshot.items) : null;
     const ok = fresh.length
       ? await change(
           async (b) => {
@@ -83,7 +85,7 @@ export default function ListsScreen() {
             for (const w of fresh) ids.push(await b.addListItem(homeId, w.name, w.quantity));
             return ids;
           },
-          `${fresh.length === 1 ? `${fresh[0].name}${fresh[0].quantity ? ` (${fresh[0].quantity})` : ''}` : `${fresh.length} things`} added. ${already}`.trim(),
+          `${fresh.length === 1 ? `${fresh[0].name}${fresh[0].quantity ? ` (${fresh[0].quantity})` : ''}` : `${fresh.length} things`} added. ${stocked ? `${stocked}. ` : ''}${already}`.trim(),
           async (b, ids) => {
             for (const id of ids) await b.deleteListItem(homeId, id);
           },
@@ -134,14 +136,16 @@ export default function ListsScreen() {
     }, 50);
   };
 
-  const line = (l: ListItem, i: number) => (
+  const line = (l: ListItem, i: number) => {
+    const have = l.checked ? null : haveAlready(l.name, snapshot.items);
+    return (
     <View key={l.id}>
       {i > 0 ? <Divider /> : null}
       <Row style={width < 280 ? { flexWrap: 'wrap' } : null}>
         <Pressable
           accessibilityRole="checkbox"
           aria-checked={l.checked}
-          accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}`}
+          accessibilityLabel={`${l.name}${l.quantity ? `, ${l.quantity}` : ''}${have ? `. ${have}` : ''}`}
           onPress={() => tick(l, i)}
           style={{ minHeight: 48, minWidth: 56, marginVertical: -4, marginLeft: -14, marginRight: -12, paddingLeft: 14, justifyContent: 'center' }}
         >
@@ -166,6 +170,7 @@ export default function ListsScreen() {
               {l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}
             </Txt>
             <Txt size={13} color={c.muted}>{`Added by ${who(l.addedBy)}`}</Txt>
+            {have ? <Txt variant="bold" size={13} color={c.warmInk}>{have}</Txt> : null}
           </View>
           {width >= 250 ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : null}
         </Pressable>
@@ -179,7 +184,8 @@ export default function ListsScreen() {
         </Pressable>
       </Row>
     </View>
-  );
+    );
+  };
 
   return (
     <Screen>

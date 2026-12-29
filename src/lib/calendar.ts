@@ -1,4 +1,4 @@
-import type { Chore, Upkeep } from '../data/types';
+import type { Chore, HomeSnapshot, Upkeep } from '../data/types';
 import { addMonths, type DateOnly } from './dates';
 import { addGap, savedGap, type Gap } from './repeat';
 
@@ -34,5 +34,19 @@ export function monthEntries(chores: Chore[], upkeep: Upkeep[], month: DateOnly,
     if (u.kind === 'warranty') put(u.nextDue, { kind: 'warranty', id: u.id, expected: false, daily: false });
     else putAll('upkeep', u.id, u.nextDue, savedGap(u));
   }
+  return days;
+}
+
+/** Something that was done on a day that's gone by. recordId is set for upkeep. */
+export type DoneEntry = { key: string; kind: 'chore' | 'upkeep'; id: string; by: string | null; recordId?: string };
+
+/** What was done on each day of the month `month` is in, and by whom. */
+export function monthDone(snapshot: Pick<HomeSnapshot, 'completions' | 'upkeep'>, month: DateOnly): Map<DateOnly, DoneEntry[]> {
+  const days = new Map<DateOnly, DoneEntry[]>();
+  const put = (day: DateOnly, entry: DoneEntry) => {
+    if (day.slice(0, 7) === month.slice(0, 7)) days.set(day, [...(days.get(day) ?? []), entry]);
+  };
+  for (const d of snapshot.completions) put(d.completedOn, { key: d.id, kind: 'chore', id: d.choreId, by: d.userId });
+  for (const u of snapshot.upkeep) for (const r of u.history) put(r.doneOn, { key: `${u.id}-${r.id}`, kind: 'upkeep', id: u.id, by: r.by, recordId: r.id });
   return days;
 }

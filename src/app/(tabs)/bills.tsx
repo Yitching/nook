@@ -28,9 +28,9 @@ export default function BillsScreen() {
     );
   }
 
-  const name = (id: string) => (id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Someone who left');
+  const name = (id: string | null) => (id === null ? 'Nobody named' : id === me ? 'You' : snapshot.members.find((m) => m.userId === id)?.displayName ?? 'Someone who left');
   const start = lastMonth ? monthStart(addDays(monthStart(now), -1)) : monthStart(now);
-  const month = monthSpending(snapshot.expenses, start.slice(0, 7));
+  const month = monthSpending(snapshot.expenses, start.slice(0, 7), snapshot.upkeep);
   const dueSoon = billsDueSoon(snapshot.bills, now).length;
   // Soonest first; paid one-offs last.
   const bills = [...snapshot.bills].sort((a, b) => (a.nextDue ?? '9999').localeCompare(b.nextDue ?? '9999'));
@@ -70,29 +70,29 @@ export default function BillsScreen() {
             <Txt variant="head" size={28}>{formatMoney(month.total)}</Txt>
           </View>
           {month.people.map((p) => (
-            <View key={p.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View key={p.userId ?? 'nobody'} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Avatar name={name(p.userId)} index={Math.max(0, snapshot.members.findIndex((m) => m.userId === p.userId))} size={28} />
-              <Txt variant="heavy" size={15} style={{ flex: 1 }}>{p.userId === me ? 'You paid' : `${name(p.userId)} paid`}</Txt>
+              <Txt variant="heavy" size={15} style={{ flex: 1 }}>{p.userId === null ? 'Nobody named' : p.userId === me ? 'You paid' : `${name(p.userId)} paid`}</Txt>
               <Txt variant="heavy" size={15}>{formatMoney(p.cents)}</Txt>
             </View>
           ))}
         </Card>
         <Card>
           {month.list.length === 0 ? (
-            <Row><Txt size={14} color={c.muted}>Nothing recorded. Paid bills show up here too.</Txt></Row>
+            <Row><Txt size={14} color={c.muted}>Nothing recorded. Paid bills and upkeep costs show up here too.</Txt></Row>
           ) : (
             month.list.map((e, i) => (
-              <View key={e.id}>
+              <View key={e.key}>
                 {i > 0 ? <Divider /> : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Edit ${e.title}, ${formatMoney(e.amountCents)}`}
-                  onPress={() => router.push(`/add-expense?id=${encodeURIComponent(e.id)}`)}
+                  onPress={() => router.push(e.recordId ? `/upkeep-done?id=${encodeURIComponent(e.id)}&record=${encodeURIComponent(e.recordId)}` : `/add-expense?id=${encodeURIComponent(e.id)}`)}
                 >
                   <Row>
                     <View style={{ flex: 1 }}>
                       <Txt variant="heavy" size={15}>{e.title}</Txt>
-                      <Txt size={13} color={c.muted}>{`${name(e.paidBy)} · ${formatShortDay(e.paidOn)}${e.billId ? ' · bill' : ''}`}</Txt>
+                      <Txt size={13} color={c.muted}>{`${name(e.paidBy)} · ${formatShortDay(e.paidOn)}${e.kind === 'expense' ? '' : ` · ${e.kind}`}`}</Txt>
                     </View>
                     <Txt variant="heavy" size={15}>{formatMoney(e.amountCents)}</Txt>
                     <Txt variant="heavy" size={14} color={c.link}>Edit</Txt>

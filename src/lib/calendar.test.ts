@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Chore, Upkeep } from '../data/types';
-import { monthEntries } from './calendar';
+import { monthDone, monthEntries } from './calendar';
 
 const TODAY = '2026-12-10';
 const chore = (id: string, nextDue: string | null, repeatEveryDays: number | null): Chore => ({ id, homeId: 'h', title: id, assigneeId: null, points: 5, nextDue, repeatEveryDays });
@@ -29,4 +29,13 @@ test('knows what comes round every day', () => {
   const entries = [...monthEntries([chore('dishes', TODAY, 1)], [], TODAY, TODAY).values()].flat();
   expect(entries).toHaveLength(22);
   expect(entries.every((e) => e.daily)).toBe(true);
+});
+
+test('shows who did what on days gone by', () => {
+  const days = monthDone({
+    completions: [{ id: 'c1', choreId: 'mop', userId: 'jo', points: 5, completedOn: '2026-12-28' }, { id: 'c2', choreId: 'mop', userId: 'jo', points: 5, completedOn: '2026-11-28' }],
+    upkeep: [{ id: 'u1', history: [{ id: 'r1', doneOn: '2026-12-28', by: 'ray', costCents: null, note: null }] }] as never,
+  }, '2026-12-01');
+  expect([...days.keys()]).toEqual(['2026-12-28']);
+  expect(days.get('2026-12-28')!.map((d) => [d.kind, d.by, d.recordId])).toEqual([['chore', 'jo', undefined], ['upkeep', 'ray', 'r1']]);
 });

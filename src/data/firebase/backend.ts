@@ -43,7 +43,7 @@ import type { SavedRepeat } from '../../lib/repeat';
 import { changeRecord, readHistory, recordDone, removeRecord } from '../../lib/upkeepHistory';
 import { isFontKey } from '../../theme/fonts';
 import { isThemeKey } from '../../theme/tokens';
-import { FriendlyError, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
+import { FriendlyError, LIST_CHANGED, type Backend, type ConnectedApps, type DeviceNotifications, type SignInMethods } from '../backend';
 import type {
   Chore,
   ChoreCompletion,
@@ -638,10 +638,15 @@ export class FirebaseBackend implements Backend {
     return this.wrap(async () => {
       const lines = collection(this.db, 'homes', homeId, 'listItems');
       await this.inBatches(ids, (batch, id) => batch.update(doc(lines, id), { removedAt: serverTimestamp() }));
-      // Yesterday's can go for good. If that fails, the next time will do.
-      const old = await getDocs(query(lines, where('removedAt', '<', Timestamp.fromMillis(Date.now() - 86_400_000)))).catch(() => null);
-      await this.inBatches(old?.docs ?? [], (batch, d) => batch.delete(d.ref)).catch(() => {});
+      await this.clearOldLines(homeId);
     });
+  }
+
+  /** What was taken off the list before yesterday can go for good. If that fails, the next time will do. */
+  private async clearOldLines(homeId: string) {
+    const lines = collection(this.db, 'homes', homeId, 'listItems');
+    const old = await getDocs(query(lines, where('removedAt', '<', Timestamp.fromMillis(Date.now() - 86_400_000)))).catch(() => null);
+    await this.inBatches(old?.docs ?? [], (batch, d) => batch.delete(d.ref)).catch(() => {});
   }
 
   restoreListItems(homeId: string, ids: string[]) {
@@ -773,7 +778,7 @@ export class FirebaseBackend implements Backend {
     return this.wrap(() => deleteDoc(doc(this.db, 'homes', homeId, 'bills', billId)));
   }
 
-  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>) {
+  payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>, due?: DateOnly | null) {
     return this.wrap(async () => {
       const billRef = doc(this.db, 'homes', homeId, 'bills', billId);
       const paidRef = doc(collection(this.db, 'homes', homeId, 'expenses'));
@@ -782,6 +787,7 @@ export class FirebaseBackend implements Backend {
         if (!snap.exists()) throw new FriendlyError('That bill is gone.');
         const b = snap.data();
         if (!b.nextDue) throw new FriendlyError('That bill is already paid.');
+        if (due && due !== b.nextDue) throw new FriendlyError('Someone has just paid or changed this bill. Go back and check it.');
         tx.set(paidRef, {
           ...this.expenseDetails({ ...payment, title: b.title }),
           billId,
@@ -841,26 +847,61 @@ export class FirebaseBackend implements Backend {
     });
   }
 
+  private newItem(input: NewItem) {
+    const me = this.me();
+    return {
+      name: input.name.trim().slice(0, 80),
+      ...(input.quantity?.trim() ? { quantity: input.quantity.trim().slice(0, 30) } : null),
+      locationId: input.locationId,
+      expiryDate: input.expiryDate,
+      openedOn: input.openedOn,
+      daysGoodAfterOpening: input.daysGoodAfterOpening,
+      visibility: input.private ? 'private' : 'shared',
+      ownerId: input.private ? me : null,
+      status: 'active',
+      finishedAt: null,
+      finishedMonth: null,
+      finishedBy: null,
+      createdBy: me,
+      createdAt: serverTimestamp(),
+    };
+  }
+
   addItem(homeId: string, input: NewItem) {
+    return this.wrap(async () => (await addDoc(collection(this.db, 'homes', homeId, 'items'), this.newItem(input))).id);
+  }
+
+  putAway(homeId: string, items: NewItem[], listItemIds: string[]) {
     return this.wrap(async () => {
-      const me = this.me();
-      const added = await addDoc(collection(this.db, 'homes', homeId, 'items'), {
-        name: input.name.trim().slice(0, 80),
-        ...(input.quantity?.trim() ? { quantity: input.quantity.trim().slice(0, 30) } : null),
-        locationId: input.locationId,
-        expiryDate: input.expiryDate,
-        openedOn: input.openedOn,
-        daysGoodAfterOpening: input.daysGoodAfterOpening,
-        visibility: input.private ? 'private' : 'shared',
-        ownerId: input.private ? me : null,
-        status: 'active',
-        finishedAt: null,
-        finishedMonth: null,
-        finishedBy: null,
-        createdBy: me,
-        createdAt: serverTimestamp(),
-      });
-      return added.id;
+      if (items.length + listItemIds.length > 500) throw new FriendlyError('That’s a lot at once. Put some away first, then the rest.');
+      const stock = collection(this.db, 'homes', homeId, 'items');
+      const lines = listItemIds.map((id) => doc(this.db, 'homes', homeId, 'listItems', id));
+      const added = items.map((item) => ({ ref: doc(stock), data: this.newItem(item) }));
+      if (lines.length) {
+        // All or nothing, so closing the app halfway can't leave some in Stock and everything still on the list.
+        await runTransaction(this.db, async (tx) => {
+          const now = await Promise.all(lines.map((l) => tx.get(l)));
+          // Someone else has put these away already.
+          if (now.some((l) => !l.exists() || l.data().removedAt)) throw new FriendlyError(LIST_CHANGED);
+          for (const { ref, data } of added) tx.set(ref, data);
+          for (const l of lines) tx.update(l, { removedAt: serverTimestamp() });
+        });
+        void this.clearOldLines(homeId);
+      } else {
+        const batch = writeBatch(this.db);
+        for (const { ref, data } of added) batch.set(ref, data);
+        await batch.commit();
+      }
+      return added.map(({ ref }) => ref.id);
+    });
+  }
+
+  undoPutAway(homeId: string, itemIds: string[], listItemIds: string[]) {
+    return this.wrap(async () => {
+      const batch = writeBatch(this.db);
+      for (const id of itemIds) batch.delete(doc(this.db, 'homes', homeId, 'items', id));
+      for (const id of listItemIds) batch.update(doc(this.db, 'homes', homeId, 'listItems', id), { removedAt: deleteField() });
+      await batch.commit();
     });
   }
 

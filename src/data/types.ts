@@ -113,6 +113,8 @@ export type UpkeepRecord = {
   by: string | null;
   costCents: number | null;
   note: string | null;
+  /** Its cost isn't counted in Spending, say because it's there as an expense too. */
+  leaveOut?: boolean;
 };
 
 export type NewUpkeepRecord = Omit<UpkeepRecord, 'id'>;

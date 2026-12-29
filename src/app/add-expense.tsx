@@ -3,7 +3,8 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { TextInput, View } from 'react-native';
 import type { Backend } from '../data/backend';
 import { useNook } from '../data/NookProvider';
-import { nextBillDue } from '../lib/bills';
+import { personWho } from '../data/derive';
+import { alreadyPaid, lastPayment, nextBillDue } from '../lib/bills';
 import { formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
 import { formatMoney, parseMoney } from '../lib/money';
 import { useTheme } from '../theme/ThemeProvider';
@@ -34,6 +35,9 @@ export default function AddExpenseScreen() {
   const amountBad = amount.trim() !== '' && amountCents === null;
   const paidOn = parseUserDate(dateText, { past: true });
   const next = bill ? nextBillDue(bill.nextDue!, bill, bill.dueDay) : null;
+  const [last] = useState(() => (bill && snapshot ? lastPayment(snapshot.expenses, bill.id) : null));
+  const again = !!bill && alreadyPaid(bill, last, today());
+  const lastBy = last && snapshot ? personWho(snapshot, me, last.paidBy) : '';
   const close = (): void => (router.canGoBack() ? router.back() : router.replace('/bills'));
   const nameField = useRef<ComponentRef<typeof TextInput>>(null);
   const amountField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -67,7 +71,7 @@ export default function AddExpenseScreen() {
     const payment = { amountCents, paidBy, paidOn };
     if (bill) {
       return run(
-        (b) => b.payBill(bill.homeId, bill.id, payment),
+        (b) => b.payBill(bill.homeId, bill.id, payment, bill.nextDue),
         `${bill.title} paid.${next ? ` Next due ${formatShortDay(next)}.` : ''}`,
         (b, paidId) => b.deleteExpense(bill.homeId, paidId),
       );
@@ -93,9 +97,19 @@ export default function AddExpenseScreen() {
   return (
     <Screen padBottom={40}>
       <FormHeader title={bill ? `Pay ${bill.title}` : editing ? 'Edit expense' : 'Add expense'} onClose={requestClose} />
+      {bill && last ? (
+        again ? (
+          <View accessibilityRole="alert" style={{ gap: 2, padding: 14, borderRadius: 16, backgroundColor: c.warmBg }}>
+            <Txt variant="heavy" size={15} color={c.warmInk}>{`Already paid on ${formatShortDay(last.paidOn)}`}</Txt>
+            <Txt size={14} color={c.warmInk}>{`${formatMoney(last.amountCents)}, by ${lastBy}. The next one is due ${formatDay(bill.nextDue!)}.`}</Txt>
+          </View>
+        ) : (
+          <Txt size={14} color={c.muted}>{`Last paid ${formatShortDay(last.paidOn)}: ${formatMoney(last.amountCents)}, by ${lastBy}.`}</Txt>
+        )
+      ) : null}
       {bill ? null : <Field ref={nameField} error={tried && !title.trim() ? missing : null} label="What was it for?" value={title} onChangeText={setTitle} placeholder="Groceries" maxLength={80} autoFocus={!editing} />}
       <View style={{ gap: 6 }}>
-        <Field label="Amount" value={amount} onChangeText={setAmount} placeholder="$49.90" keyboardType="decimal-pad" maxLength={14} autoFocus={!!bill && !startCents} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : tried && !amountCents ? 'Type the amount first.' : null} />
+        <Field label="Amount" value={amount} onChangeText={setAmount} placeholder={bill ? 'How much was it?' : '$49.90'} keyboardType="decimal-pad" maxLength={14} autoFocus={!!bill && !startCents} ref={amountField} error={amountBad ? 'Try an amount like 49.90.' : tried && !amountCents ? 'Type the amount first.' : null} />
       </View>
       <PersonPicker label="Who paid" value={paidBy} onChange={setPaidBy} />
       <DateField fieldRef={dateField} label="Paid on" value={dateText} onChangeText={setDateText} bad={!paidOn} past />
@@ -107,7 +121,8 @@ export default function AddExpenseScreen() {
       {error ? <Txt variant="bold" size={14} color={c.danger} accessibilityRole="alert">{error}</Txt> : null}
       {discardSheet}
       <Button
-        label={bill ? 'Mark as paid' : editing ? 'Save changes' : 'Add expense'}
+        kind={again ? 'soft' : 'primary'}
+        label={bill ? (again ? 'Pay the next one early' : 'Mark as paid') : editing ? 'Save changes' : 'Add expense'}
         busy={busy}
         onPress={save}
       />

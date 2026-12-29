@@ -3,7 +3,7 @@ import { addDays, addMonths, today, type DateOnly } from '../lib/dates';
 import { dueDayFor, nextBillDue } from '../lib/bills';
 import { changeRecord, readHistory, recordDone, removeRecord } from '../lib/upkeepHistory';
 import { monthStart } from '../lib/progress';
-import { FriendlyError, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
+import { FriendlyError, LIST_CHANGED, type Backend, type DeviceNotifications, type SignInMethods } from './backend';
 import type {
   Bill,
   Expense,
@@ -626,10 +626,11 @@ export class DemoBackend implements Backend {
     });
   }
 
-  async payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>) {
+  async payBill(homeId: string, billId: string, payment: Omit<NewExpense, 'title'>, due?: DateOnly | null) {
     return this.mutate((s) => {
       const bill = this.findBill(s, homeId, billId);
       if (!bill.nextDue) throw new FriendlyError('That bill is already paid.');
+      if (due && due !== bill.nextDue) throw new FriendlyError('Someone has just paid or changed this bill. Go back and check it.');
       const id = newId('e');
       s.expenses.push({ id, homeId, billId, ...this.expenseDetails({ ...payment, title: bill.title }), previousDue: bill.nextDue });
       bill.nextDue = nextBillDue(bill.nextDue, bill, bill.dueDay);
@@ -668,25 +669,42 @@ export class DemoBackend implements Backend {
   }
 
   async addItem(homeId: string, input: NewItem) {
+    return (await this.putAway(homeId, [input], []))[0];
+  }
+
+  async putAway(homeId: string, items: NewItem[], listItemIds: string[]) {
     return this.mutate((s) => {
       this.requireMember(s, homeId);
-      const id = newId('i');
-      s.items.push({
-        id,
-        homeId,
-        locationId: input.locationId,
-        name: input.name.trim(),
-        quantity: input.quantity?.trim() || null,
-        expiryDate: input.expiryDate,
-        openedOn: input.openedOn,
-        daysGoodAfterOpening: input.daysGoodAfterOpening,
-        visibility: input.private ? 'private' : 'shared',
-        ownerId: input.private ? ME : null,
-        status: 'active',
-        finishedOn: null,
-        finishedBy: null,
+      const lines = s.listItems.filter((l) => l.homeId === homeId && listItemIds.includes(l.id));
+      if (lines.length < listItemIds.length || lines.some((l) => l.removed)) throw new FriendlyError(LIST_CHANGED);
+      for (const l of lines) l.removed = true;
+      return items.map((input) => {
+        const id = newId('i');
+        s.items.push({
+          id,
+          homeId,
+          locationId: input.locationId,
+          name: input.name.trim(),
+          quantity: input.quantity?.trim() || null,
+          expiryDate: input.expiryDate,
+          openedOn: input.openedOn,
+          daysGoodAfterOpening: input.daysGoodAfterOpening,
+          visibility: input.private ? 'private' : 'shared',
+          ownerId: input.private ? ME : null,
+          status: 'active',
+          finishedOn: null,
+          finishedBy: null,
+        });
+        return id;
       });
-      return id;
+    });
+  }
+
+  async undoPutAway(homeId: string, itemIds: string[], listItemIds: string[]) {
+    await this.mutate((s) => {
+      this.requireMember(s, homeId);
+      s.items = s.items.filter((i) => i.homeId !== homeId || !itemIds.includes(i.id));
+      for (const l of s.listItems) if (l.homeId === homeId && listItemIds.includes(l.id)) l.removed = false;
     });
   }
 

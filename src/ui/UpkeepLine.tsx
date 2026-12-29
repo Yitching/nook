@@ -73,7 +73,7 @@ function UpkeepSheet({ upkeep: u, visible, onClose }: { upkeep: Upkeep; visible:
     onClose();
     await change(
       (b) => (what === 'done' ? b.completeUpkeep(u.homeId, u.id, { doneOn: today(), by: me, costCents: null, note: null }) : b.deleteUpkeep(u.homeId, u.id)),
-      what === 'remove' ? `${u.title} removed.` : `${u.title} done.${next ? ` Next due ${formatDay(next)}.` : ''}`,
+      what === 'remove' ? `${u.title} removed.${u.history.some((r) => r.costCents && !r.leaveOut) ? ' What it cost no longer counts in Spending.' : ''}` : `${u.title} done.${next ? ` Next due ${formatDay(next)}.` : ''}`,
       (b) => b.restoreUpkeep(u.homeId, u),
     );
     setBusy(false);

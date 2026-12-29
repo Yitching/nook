@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { useNook } from '../data/NookProvider';
 import type { ListItem, NewItem } from '../data/types';
 import { addDays, formatDay, formatShortDay, parseUserDate, today } from '../lib/dates';
+import { haveAlready } from '../lib/have';
 import { guessPlace } from '../lib/putAway';
 import { asSeparate, countOf, separateByDefault } from '../lib/separate';
 import { useTheme } from '../theme/ThemeProvider';
@@ -51,19 +52,16 @@ export default function PutAwayScreen() {
     setBusy(true);
     const ok = await change(
       async (b) => {
-        const ids: string[] = [];
-        for (const l of kept) {
+        const items = kept.flatMap((l) => {
           const { locationId, dateText } = choices[l.id];
           const item: NewItem = { name: l.name, quantity: l.quantity, locationId, expiryDate: parseUserDate(dateText), openedOn: null, daysGoodAfterOpening: null, private: false };
-          for (const one of separate(l) ? asSeparate(item) : [item]) ids.push(await b.addItem(homeId, one));
-        }
-        await b.removeListItems(homeId, lines.map((l) => l.id));
-        return ids;
+          return separate(l) ? asSeparate(item) : [item];
+        });
+        return b.putAway(homeId, items, lines.map((l) => l.id));
       },
       kept.length ? `${total === 1 ? kept[0].name : `${total} things`} added to Stock.` : 'Shopping cleared.',
       async (b, ids) => {
-        for (const id of ids) await b.deleteItem(homeId, id);
-        await b.restoreListItems(homeId, lines.map((l) => l.id));
+        await b.undoPutAway(homeId, ids, lines.map((l) => l.id));
       },
     );
     setBusy(false);
@@ -92,13 +90,14 @@ export default function PutAwayScreen() {
             const about = keep ? `${place} · ${date ? `use by ${formatShortDay(date)}` : 'add a date'}` : 'Not going into Stock';
             const expanded = keep && open === l.id;
             const n = countOf(l.quantity);
+            const have = keep ? haveAlready(l.name, snapshot.items) : null;
             return (
               <View key={l.id}>
                 {i > 0 ? <Divider /> : null}
                 <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${l.name}, ${about}. ${keep ? 'Change place or date' : 'Add to Stock'}`}
+                    accessibilityLabel={`${l.name}, ${about}. ${have ? `${have}. ` : ''}${keep ? 'Change place or date' : 'Add to Stock'}`}
                     aria-expanded={expanded}
                     onPress={() => {
                       if (!keep) set(l.id, { keep: true });
@@ -109,6 +108,7 @@ export default function PutAwayScreen() {
                     <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 90 }}>
                     <Txt variant="heavy" size={16}>{l.name}{l.quantity ? <Txt size={15} color={c.muted}>{`  ${l.quantity}`}</Txt> : null}</Txt>
                     <Txt variant="bold" size={14} color={c.muted}>{about}</Txt>
+                    {have ? <Txt size={13} color={c.warmInk}>{have}</Txt> : null}
                     </View>
                     {keep ? <Txt variant="heavy" size={14} color={c.link}>{expanded ? 'Done' : 'Change'}</Txt> : null}
                   </Pressable>

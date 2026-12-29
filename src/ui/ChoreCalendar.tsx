@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import type { TodayChore } from '../data/derive';
+import { choreTitle, personWho, type TodayChore } from '../data/derive';
 import type { HomeSnapshot } from '../data/types';
-import { monthEntries, type CalendarEntry } from '../lib/calendar';
+import { monthDone, monthEntries, type CalendarEntry } from '../lib/calendar';
 import { repeatLabel } from '../lib/chores';
-import { addMonths, formatDay, formatMonthYear, formatShortDay, monthGrid, today, type DateOnly } from '../lib/dates';
+import { addDays, addMonths, formatDay, formatMonthYear, formatShortDay, monthGrid, today, type DateOnly } from '../lib/dates';
+import { monthStart } from '../lib/progress';
 import { useTheme } from '../theme/ThemeProvider';
 import { ChoreLine } from './ChoreLine';
+import { Icon } from './art';
 import { AddPill, Card, Chip, Divider, Row, SectionTitle, Txt } from './kit';
 import { UpkeepLine } from './UpkeepLine';
 import { useToggleChore } from './useToggleChore';
@@ -33,13 +35,15 @@ function Mark({ kind }: { kind: Kind }) {
 }
 
 /** The month's chores, upkeep and warranties, with the picked day's written out below. */
-export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot; due: TodayChore[]; name(id: string | null): string }) {
+export function ChoreCalendar({ snapshot, me, due, name }: { snapshot: HomeSnapshot; me: string; due: TodayChore[]; name(id: string | null): string }) {
   const { theme } = useTheme();
   const c = theme.colors;
   const now = today();
   const toggleChore = useToggleChore();
   const [picked, setPicked] = useState<DateOnly>(now);
   const days = useMemo(() => monthEntries(snapshot.chores, snapshot.upkeep, picked, now), [snapshot, picked, now]);
+  const doneDays = useMemo(() => monthDone(snapshot, picked), [snapshot, picked]);
+  const historyFrom = monthStart(addDays(monthStart(now), -1));
   const step = (months: number) => {
     const first = addMonths(`${picked.slice(0, 8)}01`, months);
     setPicked(first.slice(0, 7) === now.slice(0, 7) ? now : first);
@@ -83,6 +87,32 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
         })),
     ...entries.filter((e) => e.kind !== 'chore').map((e) => <UpkeepLine key={e.id} upkeep={snapshot.upkeep.find((u) => u.id === e.id)!} expected={e.expected} />),
   ];
+  // Days gone by show what was done. Today's chores are above already, ticked.
+  const done = (doneDays.get(picked) ?? []).filter((d) => picked < now || d.kind === 'upkeep');
+  for (const d of done) {
+    const title = d.kind === 'chore' ? choreTitle(snapshot, d.id) : snapshot.upkeep.find((u) => u.id === d.id)!.title;
+    const by = d.by ? `Done by ${personWho(snapshot, me, d.by)}` : 'Done';
+    const line = (
+      <Row>
+        <Icon name="check" size={18} color={c.link} strokeWidth={2.8} />
+        <View style={{ flex: 1, minHeight: 36, justifyContent: 'center' }}>
+          <Txt variant="heavy" size={15}>{title}</Txt>
+          <Txt size={13} color={c.muted}>{by}</Txt>
+        </View>
+        {d.recordId ? <Txt variant="heavy" size={14} color={c.link}>Edit</Txt> : null}
+      </Row>
+    );
+    rows.push(
+      d.recordId ? (
+        <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={`Edit ${title}, ${by}`} onPress={() => router.push(`/upkeep-done?id=${encodeURIComponent(d.id)}&record=${encodeURIComponent(d.recordId!)}`)}>
+          {line}
+        </Pressable>
+      ) : (
+        <View key={d.key}>{line}</View>
+      ),
+    );
+  }
+  const nothing = picked >= now ? (isToday ? 'Nothing due today.' : 'Nothing due this day.') : picked < historyFrom ? `Chores are kept here from ${formatShortDay(historyFrom)}.` : 'Nothing was ticked off.';
   const onDay = picked > now ? `?date=${picked}` : '';
 
   return (
@@ -102,12 +132,13 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
               if (!d) return <View key={j} style={{ flex: 1 }} />;
               const on = d === picked;
               const marked = days.get(d) ?? [];
+              const doneCount = d < now ? (doneDays.get(d) ?? []).length : 0;
               const kinds = KINDS.map((k) => ({ ...k, n: marked.filter((e) => markOf(e) === k.kind).length })).filter((k) => k.n);
               return (
                 <Pressable
                   key={d}
                   accessibilityRole="button"
-                  accessibilityLabel={[d === now ? `Today, ${formatDay(d)}` : formatDay(d), ...kinds.map((k) => k.count(k.n))].join(', ')}
+                  accessibilityLabel={[d === now ? `Today, ${formatDay(d)}` : formatDay(d), ...kinds.map((k) => k.count(k.n)), ...(doneCount ? [`${doneCount} done`] : [])].join(', ')}
                   aria-pressed={on}
                   onPress={() => setPicked(d)}
                   style={{ flex: 1, height: 52, alignItems: 'center', justifyContent: 'center', gap: 4 }}
@@ -115,7 +146,7 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
                   <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primary : 'transparent', borderWidth: d === now && !on ? 2 : 0, borderColor: c.primary }}>
                     <Txt variant={d === now ? 'heavy' : 'bold'} size={15} color={on ? c.onPrimary : d < now ? c.muted : c.ink}>{Number(d.slice(8))}</Txt>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 2, height: 9, alignItems: 'center' }}>{kinds.map((k) => <Mark key={k.kind} kind={k.kind} />)}</View>
+                  <View style={{ flexDirection: 'row', gap: 2, height: 9, alignItems: 'center' }}>{kinds.map((k) => <Mark key={k.kind} kind={k.kind} />)}{doneCount ? <Icon name="check" size={11} color={c.link} strokeWidth={3.4} /> : null}</View>
                 </Pressable>
               );
             })}
@@ -128,6 +159,10 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
               <Txt size={13} color={c.muted}>{k.label}</Txt>
             </View>
           ))}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name="check" size={11} color={c.link} strokeWidth={3.4} />
+            <Txt size={13} color={c.muted}>Done</Txt>
+          </View>
         </View>
       </Card>
 
@@ -135,7 +170,7 @@ export function ChoreCalendar({ snapshot, due, name }: { snapshot: HomeSnapshot;
         <SectionTitle>{isToday ? 'Today' : formatShortDay(picked)}</SectionTitle>
         <Card>
           {rows.length === 0 ? (
-            <Row><Txt size={14} color={c.muted}>{picked < now ? 'This day has passed.' : isToday ? 'Nothing due today.' : 'Nothing due this day.'}</Txt></Row>
+            <Row><Txt size={14} color={c.muted}>{nothing}</Txt></Row>
           ) : (
             rows.map((row, i) => (
               <View key={row.key}>
